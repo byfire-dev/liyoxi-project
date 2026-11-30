@@ -123,11 +123,35 @@ async function runLicenseContractsRegression(page, scene) {
     const confirm = detail().locator(".lyx-button").filter({ hasText: "确认同意（仅测试）" });
     await expect(confirm).toHaveClass(/disabled/);
     await expect(confirm).toBeInViewport({ ratio: 0.99 });
+    const body = detail().locator(".lyx-sheet__body");
+    const footer = detail().locator(".lyx-sheet__footer");
+    await expect
+      .poll(() =>
+        detail().evaluate(
+          (node) => !node.closest(".nut-popup")?.className.includes("enter-active"),
+        ),
+      )
+      .toBe(true);
+    const bounds = await body.boundingBox();
+    const fixed = await footer.boundingBox();
+    expect(bounds.height).toBeGreaterThan(100);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(fixed.y);
+    expect(await body.evaluate((node) => node.scrollHeight)).toBeGreaterThan(bounds.height);
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await page.mouse.wheel(0, 250);
+    await expect.poll(() => body.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    expect((await footer.boundingBox()).y).toBeCloseTo(fixed.y, 0);
+    const scrolled = await body.evaluate((node) => node.scrollTop);
+    await page.mouse.wheel(0, -120);
+    await expect.poll(() => body.evaluate((node) => node.scrollTop)).toBeLessThan(scrolled);
     await page.screenshot({
       path: path.join(outDir, "billing__contracts-license-test-unchecked.png"),
     });
     await detail().locator(".lyx-checkbox").click();
     await expect(confirm).not.toHaveClass(/disabled/);
+    await detail().locator(".lyx-checkbox").click();
+    await expect(confirm).toHaveClass(/disabled/);
+    await detail().locator(".lyx-checkbox").click();
     await confirm.click();
     await expect(detail()).toContainText("完成本版测试确认");
     expect((await calls()).filter((call) => call.path.endsWith("/test-consent"))).toHaveLength(1);

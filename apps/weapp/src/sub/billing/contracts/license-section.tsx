@@ -184,6 +184,7 @@ export function LicenseSection({
         </>
       )}
       <Sheet
+        className="billing-license-sheet"
         visible={state.selected !== null}
         title={detail?.testOnly ? "定制内容授权书（测试样张）" : "定制内容授权书"}
         description={
@@ -194,7 +195,7 @@ export function LicenseSection({
         onClose={() => model.closeDetail()}
         footer={
           detail?.testConsent ? (
-            <View>
+            <View className="billing-licenses__confirmation">
               {detail.testConsent.acceptedAt ? (
                 <Note>
                   已于 {appDateTimeFormat.dateTimeFull(detail.testConsent.acceptedAt)}{" "}
