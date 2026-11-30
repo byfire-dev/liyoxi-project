@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { LicenseLetterDetailSchema, mLicenseLetterTestConsent } from "@liyoxi/contract";
+import { LicenseLetterDetailSchema } from "@liyoxi/contract";
 import { runSeed, uuidv7, loadEnv } from "@liyoxi/services";
 import {
   createFactories,
@@ -100,9 +100,7 @@ afterAll(async () => {
 });
 
 it("真实路由按老板/归属/显式环境开关约束，正式环境拒绝测试配置", async () => {
-  expect(HANDLERS.some((h) => h.route.operationId === mLicenseLetterTestConsent.operationId)).toBe(
-    true,
-  );
+  expect(HANDLERS.some((h) => h.route.operationId === "m.licenseLetter.testConsent")).toBe(true);
   const d = await detail(await send(ids[0]!));
   expect(d.testOnly).toBe(true);
   expect(d.testConsent?.notice).toContain("不构成正式商业授权");
