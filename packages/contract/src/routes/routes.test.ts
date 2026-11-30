@@ -217,17 +217,17 @@ describe("文档目录与登记表", () => {
 });
 
 describe("路由清单（验收 1、3、6）", () => {
-  it("条数：667 条，V1.0 611、V1.1 56；探活 5 条只登记；natural 15 条；四组 167、470、15、15", () => {
-    expect(routeCatalog).toHaveLength(667);
-    expect(allRoutes.length + allMetaOnlyRoutes.length + allRegistryOnly.length).toBe(667);
-    expect(count(routeCatalog, (e) => e.version === "V1.0")).toBe(611);
+  it("条数：668 条，V1.0 612、V1.1 56；探活 5 条只登记；natural 15 条；四组 168、470、15、15", () => {
+    expect(routeCatalog).toHaveLength(668);
+    expect(allRoutes.length + allMetaOnlyRoutes.length + allRegistryOnly.length).toBe(668);
+    expect(count(routeCatalog, (e) => e.version === "V1.0")).toBe(612);
     expect(count(routeCatalog, (e) => e.version === "V1.1")).toBe(56);
     expect(count(routeCatalog, (e) => e.registryKeyOnly === true)).toBe(5);
     expect(count(routeCatalog, (e) => e.xIdempotent === "natural")).toBe(15);
     const byGroup = (group: string) =>
       count(routeCatalog, (e) => e.operationId.startsWith(`${group}.`));
     expect([byGroup("m"), byGroup("admin"), byGroup("portal"), byGroup("hooks")]).toEqual([
-      167, 470, 15, 15,
+      168, 470, 15, 15,
     ]);
     expect(ROUTE_DOCS).toHaveLength(19);
   });
