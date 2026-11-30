@@ -107,6 +107,7 @@ export function createCosStorage(
     maxBytes = 64 * 1024,
     deadline?: number,
     cleanup = false,
+    requestTimeoutMs = 10_000,
   ): Promise<HttpReply> {
     if (
       (closed && !cleanup) ||
@@ -120,7 +121,7 @@ export function createCosStorage(
     active.add(controller);
     const timer = setTimeout(
       () => controller.abort(),
-      deadline === undefined ? 10_000 : Math.min(10_000, deadline - Date.now()),
+      deadline === undefined ? requestTimeoutMs : Math.min(requestTimeoutMs, deadline - Date.now()),
     );
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
@@ -436,7 +437,17 @@ export function createCosStorage(
   const backup = createBackupStorage(
     cosBackupTransport(config, {
       now: options.now,
-      request: (url, init, cleanup) => request(url, init, undefined, undefined, cleanup),
+      // A 5 MiB part can exceed the metadata request budget on the staging uplink.
+      // Keep the enclosing backup deadline, caller cancellation and cleanup deadline intact.
+      request: (url, init, cleanup) =>
+        request(
+          url,
+          init,
+          undefined,
+          undefined,
+          cleanup,
+          init.method === "PUT" && new URL(url).searchParams.has("partNumber") ? 120_000 : 10_000,
+        ),
     }),
   );
   return {
