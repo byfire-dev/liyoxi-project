@@ -31,7 +31,7 @@ const input = () => ({
     yield bytes;
   },
 });
-function setup(settings = config) {
+function setup(settings = config, partDelayMs = 0) {
   const calls: Array<{ url: URL; method: string; headers: Headers; body: unknown }> = [];
   let error = false;
   const fetchImpl = vi.fn<typeof fetch>(async (address, init) => {
@@ -50,8 +50,22 @@ function setup(settings = config) {
       return xml(
         "<InitiateMultipartUploadResult><UploadId>own_upload</UploadId></InitiateMultipartUploadResult>",
       );
-    if (url.searchParams.has("partNumber"))
+    if (url.searchParams.has("partNumber")) {
+      if (partDelayMs)
+        await new Promise<void>((resolve, reject) => {
+          const abort = () => {
+            clearTimeout(timer);
+            reject(new Error("cancelled"));
+          };
+          const timer = setTimeout(() => {
+            init?.signal?.removeEventListener("abort", abort);
+            resolve();
+          }, partDelayMs);
+          init?.signal?.addEventListener("abort", abort, { once: true });
+          if (init?.signal?.aborted) abort();
+        });
       return new Response(null, { status: 200, headers: { etag: '"part1"' } });
+    }
     if (error)
       return xml("<Error><Code>InternalError</Code><Message>private-body</Message></Error>");
     if (method === "POST")
@@ -197,5 +211,34 @@ it("未配或仅API signer不读源不联网；非法日期、超界、借业务
     { bucket: config.buckets.secure, prefix: "" },
   ]) {
     expect(() => setup({ ...config, backup: target })).toThrow();
+  }
+});
+
+it("COS备份慢分片可跨过10秒完成，120秒上界与主动取消仍终止上传并清理", async () => {
+  vi.useFakeTimers();
+  try {
+    for (const mode of ["slow-success", "timeout", "caller-abort"] as const) {
+      const { driver, calls } = setup(config, mode === "slow-success" ? 15_000 : 130_000);
+      const controller = new AbortController();
+      const work = driver.putBackupStream({ ...input(), signal: controller.signal });
+      try {
+        await vi.advanceTimersByTimeAsync(10_001);
+        expect(calls.some((c) => c.url.searchParams.has("partNumber"))).toBe(true);
+        expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+        if (mode === "caller-abort") controller.abort();
+        await vi.advanceTimersByTimeAsync(mode === "timeout" ? 110_000 : 5_000);
+        expect(await work).toMatchObject({ ok: mode === "slow-success" });
+        expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(
+          mode === "slow-success" ? 0 : 1,
+        );
+        expect(
+          calls.filter((c) => c.method === "POST" && c.url.searchParams.has("uploadId")),
+        ).toHaveLength(mode === "slow-success" ? 1 : 0);
+      } finally {
+        await driver.close();
+      }
+    }
+  } finally {
+    vi.useRealTimers();
   }
 });
