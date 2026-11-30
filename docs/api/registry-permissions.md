@@ -239,7 +239,7 @@ d4 已作废、本表不列的：`sys.staff.mfa_reset`（并入 `sys.staff.secur
 | `publish.takedown_confirm` | 确认到期下架 | ✔ | ✘ | ✔ | `m.takedownTask.confirm` | d4 |
 | `delivery.download` | 下载成片（小程序与下载页） | ✔ | ✘ | ✔ | `m.download.report`、`m.orderItem.downloadGrant.create`、`m.orderItem.downloadUrls`、`m.orderItem.release.get` 等 8 条 | d4 |
 | `portal.authorize` | 授权电脑下载页 | ✔ | ✘ | ✔ | `m.portalSession.list`、`m.portalSession.revoke`、`m.portalTicket.lookup`、`m.portalTicket.approve` 等 5 条 | d4 |
-| `contract.read` | 合同页数据、协议同意计数 | ✔ | ✘ | ✔（主体级） | `m.agreementConsent.summary`、`m.licenseLetter.list`、`m.licenseLetter.summary`、`m.licenseLetter.get` 等 5 条 | d4；A53 |
+| `contract.read` | 合同页数据、协议同意计数 | ✔ | ✘ | ✔（主体级） | `m.agreementConsent.summary`、`m.licenseLetter.list`、`m.licenseLetter.summary`、`m.licenseLetter.get` 等 6 条 | d4；A53 |
 | `invoice.*` | 开票申请（组键） | ✔ | ✘ | ✔（主体级） | `m.invoiceRequest.list`、`m.invoiceRequest.create`、`m.invoiceRequest.summary`、`m.invoiceRequest.downloadUrls` 等 6 条 | d4；A128 |
 | `ticket.*` | 客服工单（组键） | ✔ | ✘ | ✔ | `m.serviceTicket.list`、`m.serviceTicket.create`、`m.serviceTicket.get`、`m.serviceTicket.confirm` 等 8 条 | d4（店员默认不能，d4 §12）；A128 |
 | `message.read` | 站内消息（门店上下文） | ✔ | ✔（仅“门店”类） | ✔ | 处理器内：`m.message.list` | d4；A139（处理器内判定） |

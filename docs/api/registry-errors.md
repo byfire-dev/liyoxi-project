@@ -24,7 +24,7 @@
 | `IDEMPOTENCY_KEY_REUSED` | 40903 | 409 | 否 | 同一键、不同请求内容 | 1 |
 | `IDEMPOTENCY_IN_PROGRESS` | 40904 | 409 | 是 | 三段式用例处理中 | 7 |
 | `CONFIRM_MISMATCH` | 40905 | 409 | 否 | 二次确认回显与库中当前值不一致 | 8 |
-| `PRECONDITION_CHANGED` | 40906 | 409 | 否 | 审批或执行时前提已变 | 5 |
+| `PRECONDITION_CHANGED` | 40906 | 409 | 否 | 审批或执行时前提已变 | 6 |
 | `REMINDED_TODAY` | 40920 | 409 | 否 | 同一对象同一场景当日已人工催办过一次（`manual_reminder_log` 唯一冲突，`13-notify-docs.md:614`）；用于交付工单、广告、巡检、套餐周期等的催办 | 3 |
 | `CLIENT_OUTDATED` | 42601 | 426 | 否 | 版本低于最低版本 | 0 |
 | `CONSENT_REQUIRED` | 42801 | 428 | 否 | 有未同意的现行协议版本 | 1 |
