@@ -1,5 +1,6 @@
 import { View } from "@tarojs/components";
 import { appDateTimeFormat } from "@liyoxi/shared/format/datetime";
+import { Checkbox } from "@/components/Checkbox";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { DescList } from "@/components/DescList";
@@ -44,6 +45,12 @@ function verificationCode(url: string) {
   }
 }
 function RenderNotice({ item }: { item: LicenseCard }) {
+  if (item.testOnly && ["voided", "expired"].includes(item.displayStatus))
+    return <Note>本测试样张已失效，不能继续确认。请联系服务经理。</Note>;
+  if (item.testOnly)
+    return (
+      <Note>仅供预发验收。请打开授权详情，阅读测试样张并勾选确认；本页不提供正式签章 PDF。</Note>
+    );
   if (item.renderIssue)
     return (
       <Note>
@@ -75,7 +82,7 @@ export function LicenseSection({
 }) {
   const state = model.snapshot(),
     detail = state.detail,
-    preview = detail?.preview;
+    preview = detail?.testConsent?.preview ?? detail?.preview;
   const pendingPeriod =
     preview &&
     detail &&
@@ -93,7 +100,9 @@ export function LicenseSection({
         <>
           {state.summary ? (
             <View className="billing-contracts__version">
-              生效中 {state.summary.effective} 份 · 按当前门店展示，包含已作废记录
+              {state.page?.items.some((item) => item.testOnly)
+                ? "测试授权书 · 仅用于流程验收"
+                : `生效中 ${state.summary.effective} 份 · 按当前门店展示，包含已作废记录`}
             </View>
           ) : null}
           <TextButton
@@ -116,7 +125,10 @@ export function LicenseSection({
             <Empty title="暂无定制内容授权书" description="授权书生成后将在这里展示" />
           ) : null}
           {state.page?.items.map((item) => {
-            const name = statusNames[item.displayStatus];
+            const name =
+              item.testOnly && !["voided", "expired"].includes(item.displayStatus)
+                ? "测试样张"
+                : statusNames[item.displayStatus];
             const status = merchantStatusByState(
               "publication",
               item.displayStatus === "voided" ? "已停用" : name,
@@ -141,7 +153,11 @@ export function LicenseSection({
                     { label: "生成时间", value: appDateTimeFormat.dateTimeFull(item.createdAt) },
                     {
                       label: "当前版次",
-                      value: item.currentRevNo === null ? "尚未出件" : `第 ${item.currentRevNo} 版`,
+                      value: item.testOnly
+                        ? "测试确认模式"
+                        : item.currentRevNo === null
+                          ? "尚未出件"
+                          : `第 ${item.currentRevNo} 版`,
                     },
                   ]}
                   labelWidth="lg"
@@ -169,7 +185,7 @@ export function LicenseSection({
       )}
       <Sheet
         visible={state.selected !== null}
-        title="定制内容授权书"
+        title={detail?.testOnly ? "定制内容授权书（测试样张）" : "定制内容授权书"}
         description={
           state.selected
             ? `${state.selected.dramaTitle} · ${state.selected.accountName}`
@@ -177,16 +193,47 @@ export function LicenseSection({
         }
         onClose={() => model.closeDetail()}
         footer={
-          <Button
-            block
-            loading={state.documentBusy}
-            disabled={!detail?.canDownload || state.detailLoading}
-            onClick={() => {
-              void model.openPdf();
-            }}
-          >
-            打开当前版 PDF
-          </Button>
+          detail?.testConsent ? (
+            <View>
+              {detail.testConsent.acceptedAt ? (
+                <Note>
+                  已于 {appDateTimeFormat.dateTimeFull(detail.testConsent.acceptedAt)}{" "}
+                  完成本版测试确认。可通知发布专员推送成片。
+                </Note>
+              ) : (
+                <>
+                  <Checkbox
+                    checked={state.testChecked}
+                    disabled={state.confirming}
+                    onChange={(checked) => model.setTestChecked(checked)}
+                  >
+                    我已阅读并同意本次测试授权书，知悉仅用于预发验收，不构成正式商业授权
+                  </Checkbox>
+                  <Button
+                    block
+                    loading={state.confirming}
+                    disabled={!state.testChecked || state.detailLoading}
+                    onClick={() => {
+                      void model.confirmTest();
+                    }}
+                  >
+                    确认同意（仅测试）
+                  </Button>
+                </>
+              )}
+            </View>
+          ) : (
+            <Button
+              block
+              loading={state.documentBusy}
+              disabled={!detail?.canDownload || state.detailLoading}
+              onClick={() => {
+                void model.openPdf();
+              }}
+            >
+              打开当前版 PDF
+            </Button>
+          )
         }
       >
         {state.detailError ? (
@@ -206,10 +253,16 @@ export function LicenseSection({
         ) : detail ? (
           <>
             <RenderNotice item={detail} />
+            {detail.testConsent ? <Note>{detail.testConsent.notice}</Note> : null}
             <DescList
               items={[
                 { label: "授权书编号", value: detail.letterNo },
-                { label: "授权状态", value: statusNames[detail.displayStatus] },
+                {
+                  label: "授权状态",
+                  value: detail.testOnly
+                    ? "仅测试，不构成正式授权"
+                    : statusNames[detail.displayStatus],
+                },
                 { label: "最新授权期限", value: period(detail) },
                 { label: "发布账号", value: `${platform(detail)} · ${detail.accountName}` },
               ]}
@@ -218,7 +271,8 @@ export function LicenseSection({
             {preview ? (
               <>
                 <View className="billing-contracts__record-title">
-                  当前已出件版本 · 第 {preview.revNo} 版
+                  {detail.testConsent ? "本次测试确认版本" : "当前已出件版本"} · 第 {preview.revNo}{" "}
+                  版
                 </View>
                 {pendingPeriod ? (
                   <Note>
@@ -258,10 +312,17 @@ export function LicenseSection({
                       label: "确认记录",
                       value: `${preview.consent.agreementName} · ${preview.consent.consentNo}`,
                     },
-                    { label: "验真码", value: verificationCode(preview.verifyUrl) },
+                    ...(detail.testOnly
+                      ? []
+                      : [{ label: "验真码", value: verificationCode(preview.verifyUrl) }]),
                     {
                       label: "签署方式",
-                      value: preview.signMode === "stamp" ? "图片章" : "数字证书",
+                      value:
+                        preview.signMode === "test_checkbox"
+                          ? "勾选确认（仅测试，未电子签署）"
+                          : preview.signMode === "stamp"
+                            ? "图片章"
+                            : "数字证书",
                     },
                   ]}
                   labelWidth="lg"

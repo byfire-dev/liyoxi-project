@@ -8,6 +8,7 @@ import {
   LICENSE_STORE_ID,
   licenseCards,
   licenseDetail,
+  testLicenseDetail,
 } from "../../../../shots/contracts-fixtures";
 import { createContractDocument } from "./document";
 import type { ContractDocument } from "./document";
@@ -36,6 +37,7 @@ function setup(overrides: Partial<LicenseApi> = {}, document?: ContractDocument)
     list: vi.fn<LicenseApi["list"]>(async () => licenseCards()),
     summary: vi.fn<LicenseApi["summary"]>(async () => ({ all: 9, effective: 2 })),
     get: vi.fn<LicenseApi["get"]>(async (id) => licenseDetail(id)),
+    confirmTest: vi.fn<LicenseApi["confirmTest"]>(),
     download: vi.fn<LicenseApi["download"]>(async (_id, revNo) => signed(revNo)),
     ...overrides,
   };
@@ -48,6 +50,7 @@ function setup(overrides: Partial<LicenseApi> = {}, document?: ContractDocument)
     document: files,
     context: () => context,
     now: () => NOW,
+    key: () => "license_test:fixture-key",
     changed: vi.fn(),
   });
   return {
@@ -375,4 +378,124 @@ it("期限更新待出件保留最新事实与旧ready快照双期限，当前PD
   await f.model.openPdf();
   expect(f.api.download).toHaveBeenCalledExactlyOnceWith(LICENSE_IDS.effective, undefined);
   expect(f.document.open).toHaveBeenCalledExactlyOnceWith(signed(1).url, expect.any(Function));
+});
+
+it("测试授权必须主动勾选；失败重试复用幂等键且屏蔽连点，成功只显示测试回执", async () => {
+  const pending = deferred<LicenseDetail>();
+  const confirmTest = vi
+    .fn<LicenseApi["confirmTest"]>()
+    .mockRejectedValueOnce(new Error("network"))
+    .mockReturnValueOnce(pending.promise);
+  const f = setup({ get: async () => testLicenseDetail(), confirmTest });
+  await f.model.show();
+  await f.model.read(f.model.snapshot().page!.items[1]!);
+  await f.model.confirmTest();
+  expect(confirmTest).not.toHaveBeenCalled();
+  f.model.setTestChecked(true);
+  await f.model.confirmTest();
+  expect(f.model.snapshot()).toMatchObject({
+    testChecked: true,
+    confirming: false,
+    detailError: "确认未完成，请重试",
+  });
+  const retry = f.model.confirmTest();
+  await f.model.confirmTest();
+  expect(confirmTest).toHaveBeenCalledTimes(2);
+  expect(confirmTest.mock.calls[0]).toEqual(confirmTest.mock.calls[1]);
+  expect(confirmTest.mock.calls[0]?.[1]).toMatchObject({ accepted: true, termsFp: "b".repeat(64) });
+  pending.resolve(testLicenseDetail("2026-10-31T00:00:00Z"));
+  await retry;
+  expect(f.model.snapshot()).toMatchObject({
+    testChecked: false,
+    confirming: false,
+    detailError: null,
+    detail: {
+      canDownload: false,
+      preview: null,
+      testConsent: { acceptedAt: "2026-10-31T00:00:00Z" },
+    },
+  });
+  await f.model.confirmTest();
+  expect(confirmTest).toHaveBeenCalledTimes(2);
+  expect(f.document.open).not.toHaveBeenCalled();
+});
+
+it("测试授权换版冲突重新加载并清除勾选；切换账号的迟到确认不写入新scope", async () => {
+  const changed = testLicenseDetail();
+  changed.testConsent!.revisionId = "0193e8c0-abcd-7000-8000-000000000171";
+  const get = vi
+    .fn<LicenseApi["get"]>()
+    .mockResolvedValueOnce(testLicenseDetail())
+    .mockResolvedValue(changed);
+  const confirmTest = vi.fn<LicenseApi["confirmTest"]>().mockRejectedValue(
+    new ApiError({
+      error: "PRECONDITION_CHANGED",
+      status: 409,
+      requestId: "test",
+      message: "changed",
+    }),
+  );
+  const f = setup({ get, confirmTest });
+  await f.model.show();
+  await f.model.read(f.model.snapshot().page!.items[1]!);
+  f.model.setTestChecked(true);
+  await f.model.confirmTest();
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(f.model.snapshot()).toMatchObject({
+    confirming: false,
+    testChecked: false,
+    detail: { testConsent: { revisionId: changed.testConsent!.revisionId } },
+    detailError: "测试授权书已变更，请重新阅读并勾选",
+  });
+  await f.model.confirmTest();
+  expect(confirmTest).toHaveBeenCalledOnce();
+  const pending = deferred<LicenseDetail>();
+  const other = setup({ get: async () => testLicenseDetail(), confirmTest: () => pending.promise });
+  await other.model.show();
+  await other.model.read(other.model.snapshot().page!.items[1]!);
+  other.model.setTestChecked(true);
+  const submitting = other.model.confirmTest();
+  other.model.hide();
+  other.change({ key: "next-account" });
+  pending.resolve(testLicenseDetail("2026-10-31T00:00:00Z"));
+  await submitting;
+  expect(other.model.snapshot()).toMatchObject({
+    detail: null,
+    testChecked: false,
+    confirming: false,
+  });
+});
+
+it("旧授权书的冲突重读迟到，不能清除另一份详情的新勾选", async () => {
+  const reload = deferred<LicenseDetail>();
+  const get = vi
+    .fn<LicenseApi["get"]>()
+    .mockResolvedValueOnce(testLicenseDetail())
+    .mockReturnValueOnce(reload.promise)
+    .mockResolvedValue(testLicenseDetail());
+  const confirmTest = vi.fn<LicenseApi["confirmTest"]>().mockRejectedValue(
+    new ApiError({
+      error: "PRECONDITION_CHANGED",
+      status: 409,
+      requestId: "test",
+      message: "changed",
+    }),
+  );
+  const f = setup({ get, confirmTest });
+  await f.model.show();
+  const item = f.model.snapshot().page!.items[1]!;
+  await f.model.read(item);
+  f.model.setTestChecked(true);
+  const old = f.model.confirmTest();
+  await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  f.model.closeDetail();
+  await f.model.read(item);
+  f.model.setTestChecked(true);
+  reload.resolve(testLicenseDetail());
+  await old;
+  expect(f.model.snapshot()).toMatchObject({
+    testChecked: true,
+    detailError: null,
+    confirming: false,
+  });
 });

@@ -153,6 +153,8 @@ export function licenseCard(id: string, scene = "contracts-license-list"): Licen
   };
 }
 export function licenseCards(scene = "contracts-license-list"): Data<"m.licenseLetter.list"> {
+  if (scene === "contracts-license-test-consent")
+    return { items: [testLicenseDetail()], hasMore: false, nextCursor: null };
   const ids =
     scene === "contracts-license-history"
       ? [LICENSE_IDS.expired, LICENSE_IDS.voided]
@@ -236,10 +238,36 @@ export function licenseDetail(
           ),
   };
 }
+/** A deliberately unsigned test letter; no PDF or formal verification representation. */
+export function testLicenseDetail(acceptedAt: string | null = null): Data<"m.licenseLetter.get"> {
+  const base = licenseDetail(LICENSE_IDS.effective);
+  return {
+    ...base,
+    testOnly: true,
+    canDownload: false,
+    currentRevNo: null,
+    issuedAt: null,
+    preview: null,
+    revisions: [],
+    testConsent: {
+      revisionId: "0193e8c0-abcd-7000-8000-000000000170",
+      contentFp: "a".repeat(64),
+      termsFp: "b".repeat(64),
+      notice: "仅供预发流程验收。本页为测试样张，未加盖电子签章，不构成正式商业授权。",
+      acceptedAt,
+      preview: {
+        ...base.preview!,
+        signMode: "test_checkbox",
+        period: { ...base.preview!.period, territory: "仅本地体验，非正式授权" },
+      },
+    },
+  };
+}
 type Evidence = { path: string; method: string; data?: unknown; idempotencyKey?: string };
 let signature = 0;
 const licenseSignatures = new Map<string, number>();
 export function offlineContractsRequest(scene: string): RequestLayer["request"] {
+  let testAcceptedAt: string | null = null;
   if (!CONTRACT_SCENES.some((item) => item.name === scene)) throw new Error("未知合同样张");
   return async <T>(path: string, options?: Parameters<RequestLayer["request"]>[1]) => {
     const target = globalThis as { __LYX_CONTRACT_CALLS__?: Evidence[] };
@@ -295,6 +323,16 @@ export function offlineContractsRequest(scene: string): RequestLayer["request"] 
           revNo,
         } satisfies Data<"m.licenseLetter.downloadUrls"> as T;
       }
+      if (scene === "contracts-license-test-consent" && url.pathname.endsWith("/test-consent")) {
+        if (
+          options?.method !== "POST" ||
+          !options.idempotencyKey ||
+          (options.data as { accepted?: boolean })?.accepted !== true
+        )
+          throw new Error("测试确认须主动勾选且带幂等键");
+        testAcceptedAt = AT;
+        return testLicenseDetail(testAcceptedAt) as T;
+      }
       if (options?.method && options.method !== "GET") throw new Error("授权书样张禁止业务写操作");
       if (url.pathname === "/m/license-letters" || url.pathname === "/m/license-letters/summary") {
         if (url.searchParams.get("storeId") !== LICENSE_STORE_ID)
@@ -328,7 +366,11 @@ export function offlineContractsRequest(scene: string): RequestLayer["request"] 
       const id = url.pathname.split("/").at(-1)!;
       if (!rows.some((row) => row.licenseLetterId === id))
         throw new Error("授权书样张ID不属当前列表");
-      return licenseDetail(id, scene) as T;
+      return (
+        scene === "contracts-license-test-consent"
+          ? testLicenseDetail(testAcceptedAt)
+          : licenseDetail(id, scene)
+      ) as T;
     }
     if (options?.method && options.method !== "GET") throw new Error("合同样张禁止协议写操作");
     if (path.startsWith("/m/agreement-consents?")) return signedContracts(scene) as T;

@@ -64,6 +64,7 @@ export interface LicenseSnapshotPort {
   readonly portalOrigin?: string;
 }
 export interface LicenseConvergenceDeps {
+  readonly testConsentEnabled?: boolean;
   readonly clock: Clock;
   readonly flow: Flow;
   readonly events: Pick<Events, "emit">;

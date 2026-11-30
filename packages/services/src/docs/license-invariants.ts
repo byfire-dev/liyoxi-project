@@ -1,4 +1,5 @@
 import type { InvariantScope, InvariantViolation, Tx } from "../kernel/index.js";
+import { currentTestLicenseRevision, testLicenseAcceptedAt } from "./license-test-consent.js";
 import type { LicenseConvergenceDeps, LicenseFacts } from "./license-facts.js";
 import { licenseEligible, reconcileLetters } from "./license-convergence.js";
 
@@ -54,7 +55,7 @@ export async function findN6Violations(
       status: { not: "voided" },
       ...(scope.entityIds ? { entityId: { in: [...scope.entityIds] } } : {}),
     },
-    include: { currentRevision: true },
+    include: { currentRevision: true, revisions: { orderBy: { revNo: "desc" }, take: 1 } },
     orderBy: { id: "asc" },
   });
   const violations: InvariantViolation[] = [];
@@ -143,8 +144,10 @@ export async function findN6Violations(
         });
         repair.add(id);
       }
+      const testRevision = deps.testConsentEnabled ? currentTestLicenseRevision(letter, letter.revisions[0], item) : null;
+      const testAccepted = testRevision ? await testLicenseAcceptedAt(tx, letter, testRevision) : null;
       if (
-        letter.status === "effective" &&
+        letter.status === "effective" && !testAccepted &&
         (!letter.currentRevision ||
           letter.currentRevision.licenseLetterId !== letter.id ||
           letter.currentRevision.renderStatus !== "ready")

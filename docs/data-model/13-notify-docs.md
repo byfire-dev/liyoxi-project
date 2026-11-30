@@ -1353,3 +1353,10 @@ draft_deleted/store.draft_delete 仅作为同一真实 store_archived 系统级�
 原历史/来源与发送前重验、消息权限 SQL、acceptedInvitation 和其他成员原因保持；无新通知场景。
 
 W2-10 权益变动伴随：在上述31个补登键之外追加商家场景 `m.quota_exceeded`（名额超限提醒），沿既有 seed 的默认立即站内绑定补行，不改表结构。`notification.biz_type = entity`、`biz_id = entityId`，`vars = { sourceId, sourceType, entityId, merchantUserId, storesOver, seatsOver }`，持久化来源、当前主体/老板与唯一 quota 同 caller Tx 复查；去重键为 `m.quota_exceeded:{outboxEventId}:{currentOwnerUserId}`。只建 `merchant_message` 与已发送 `inbox` 投递；CTA“查看套餐”指向既有 `wallet.home`，无 WX/SMS/provider。
+
+
+### 非正式环境的授权书测试确认（2026-11-30）
+
+业主为继续预发验收选择勾选确认。`LYX_LICENSE_TEST_CONSENT=1` 仅允许 local/test/stg，缺省关闭；正式环境启动拒绝启用。无数据库结构变更；在既有只增 `audit_log` 写 `stream=ops/category=docs/action=docs.license.test_consent`，目标为 `license_letter`，关联实际主体与门店。meta 包含 `revisionId/contentFp/termsFp/revNo/mode=test_checkbox/accepted=true`；实际 actor 与服务器时钟记录操作者及确认时间。读取按当前授权书、版次和两个指纹精确匹配，当前账号/归属/期限不符、作废或换版都不能沿用。
+
+该证据只用于非正式环境交付验收与 N6 当前有效授权就绪判定；不改变正式 PDF、签章、验真及历史证据。`license_letter_revision` 继续保持真实 queued/failed 等渲染状态，不伪造 ready、文件、签章方式或签署时间。所有当前发布账号均完成确认才允许继续，其他交付守卫不变。协议条款与测试声明独立计算 termsFp，条款变化要求重新确认。

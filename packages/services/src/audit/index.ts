@@ -22,3 +22,5 @@ export { readStoreActivity } from "./read-store-activity.js";
 
 export { readLicenseRenderResults, latestLicenseRenderClaimLease } from "./read-license-render.js";
 export type { LicenseRenderIssue, LicenseRenderResult } from "./read-license-render.js";
+
+export { readLicenseTestConsent } from "./license-test-consent.js";

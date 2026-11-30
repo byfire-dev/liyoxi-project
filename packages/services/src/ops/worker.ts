@@ -246,6 +246,7 @@ export interface WorkerServicesOptions {
   /** loadEnv 的密钥与本地存储配置（把 env 整个传进来即可）：启动自检及 Provider 装配用。 */
   readonly keys?: {
     readonly LYX_PDF_FONT_DIR?: Env["LYX_PDF_FONT_DIR"];
+    readonly LYX_LICENSE_TEST_CONSENT?: Env["LYX_LICENSE_TEST_CONSENT"];
     readonly ESIGN_SSM?: Env["ESIGN_SSM"];
     readonly PORTAL_PUBLIC_ORIGIN?: Env["PORTAL_PUBLIC_ORIGIN"];
     readonly WECHAT_PAY?: Env["WECHAT_PAY"];
@@ -752,6 +753,8 @@ export function buildWorkerServices(options: WorkerServicesOptions): WorkerServi
     bumpAgreement: () => docsConfig.cache.bump("agreement"),
   });
   const licenseConvergence = createRuntimeDocsLicense({
+    appEnv: options.appEnv,
+    testConsentEnabled: options.keys?.LYX_LICENSE_TEST_CONSENT,
     clock,
     flow,
     events,

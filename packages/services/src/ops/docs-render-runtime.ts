@@ -220,7 +220,9 @@ export function createDocsRenderRuntime(deps: {
   };
   const enqueue = (ref: { revisionId: string }, jobId?: string) =>
     track(() =>
-      deps.channel.enqueue("docs", jobId ?? `docs-${ref.revisionId}-${randomUUID()}`, ref),
+      deps.channel.enqueue("docs", jobId ?? `docs-${ref.revisionId}-${randomUUID()}`, {
+        revisionId: ref.revisionId,
+      }),
     );
   return {
     queue,

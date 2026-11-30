@@ -860,6 +860,8 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     bumpAgreement: () => config.cache.bump("agreement"),
   });
   const licenseConvergence = createRuntimeDocsLicense({
+    appEnv: env.APP_ENV,
+    testConsentEnabled: env.LYX_LICENSE_TEST_CONSENT,
     clock,
     flow,
     events,
@@ -909,6 +911,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     playback: (entityId) => config.flags.isEnabled("weapp.video.ad.enabled", { entityId }),
   });
   const licenseRead = createLicenseRead({
+    testConsentEnabled: licenseConvergence.testConsentEnabled,
     tx,
     clock,
     facts: licenseConvergence.facts,

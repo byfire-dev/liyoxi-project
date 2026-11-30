@@ -23301,5 +23301,42 @@
   ],
   "version": "V1.0",
   "notes": "按 A7、A43、A82 定为 DELETE /portal/sessions/current（portal.session.current.delete，C5、C12、C14），取代原路线图的 POST /portal/session/logout；三端退出统一为 DELETE 当前会话，幂等 none，端上把 401 视为已退出（A43）。portal_session 没有状态机（02-identity-tenant.md:285），吊销写 revoked_at 与 revoke_reason = portal_logout（02-identity-tenant.md:265、293；该列说明里的旧路径待数据模型回写）；写 auth_event（event = logout，02-identity-tenant.md:287）。非 GET 须带 X-LYX-Portal: 1 且 Origin 等于下载页源（C17），否则 403 ORIGIN_REJECTED。老板在小程序“已授权的电脑”里撤销走 m.portalSession.revoke（POST /m/portal-sessions/{portalSessionId}/revoke，归 m02-tenant）。“退出”入口的位置没有原型，随下载页 5 个页面补稿（05-risks-and-open-issues.md:271）。"
+ },
+ {
+  "id": "m05.license-letter.test-consent",
+  "operationId": "m.licenseLetter.testConsent",
+  "doc": "m05-delivery-publish",
+  "method": "POST",
+  "path": "/m/license-letters/{licenseLetterId}/test-consent",
+  "summary": "预发授权书勾选确认：绑定当前版次与正文摘要，仅测试用途",
+  "xAuth": "member",
+  "capability": "contract.read",
+  "permission": null,
+  "clerkView": "none",
+  "xIdempotent": "required",
+  "idempotentBy": null,
+  "idempotentNote": null,
+  "screens": [
+   "M:Contracts"
+  ],
+  "tables": [
+   "license_letter_revision",
+   "file_object",
+   "audit_log"
+  ],
+  "transitions": [],
+  "sources": [
+   "d6:1411",
+   "d6:2245",
+   "api-rulings.md:17",
+   "api-rulings.md:41",
+   "api-rulings.md:42",
+   "conventions.md:460",
+   "conventions.md:482",
+   "wf-api1-findings.md:6",
+   "wf-api1-findings.md:74"
+  ],
+  "version": "V1.0",
+  "notes": "仅显式启用的非正式环境；本人老板确认当前授权书版次与正文摘要。审计只追加，不写数字签名或PDF就绪状态。"
  }
 ]

@@ -116,7 +116,23 @@ async function runLicenseContractsRegression(page, scene) {
   expect(summaryQuery.get("includeVoided")).toBe(query.get("includeVoided"));
   expect(summaryQuery.get("orderId")).toBe(query.get("orderId"));
   const read = section.locator(".lyx-text-button").filter({ hasText: "查看授权详情" });
-  if (scene === "contracts-license-empty") {
+  if (scene === "contracts-license-test-consent") {
+    await read.first().click();
+    await expect(detail()).toContainText("不构成正式商业授权");
+    await expect(detail()).toContainText("未电子签署");
+    const confirm = detail().locator(".lyx-button").filter({ hasText: "确认同意（仅测试）" });
+    await expect(confirm).toHaveClass(/disabled/);
+    await page.screenshot({
+      path: path.join(outDir, "billing__contracts-license-test-unchecked.png"),
+    });
+    await detail().locator(".lyx-checkbox").click();
+    await expect(confirm).not.toHaveClass(/disabled/);
+    await confirm.click();
+    await expect(detail()).toContainText("完成本版测试确认");
+    expect((await calls()).filter((call) => call.path.endsWith("/test-consent"))).toHaveLength(1);
+    expect((await calls()).some((call) => call.path.endsWith("/download-urls"))).toBe(false);
+    expect(await openCount()).toBe(0);
+  } else if (scene === "contracts-license-empty") {
     await expect(section).toContainText("暂无定制内容授权书");
     await expect(read).toHaveCount(0);
     await active(".billing-contracts .lyx-text-button")
@@ -298,7 +314,11 @@ async function runLicenseContractsRegression(page, scene) {
   );
   expect(
     evidence
-      .filter((call) => !call.path.endsWith("/download-urls"))
+      .filter(
+        (call) =>
+          !call.path.endsWith("/download-urls") &&
+          !(scene === "contracts-license-test-consent" && call.path.endsWith("/test-consent")),
+      )
       .every((call) => call.method === "GET"),
   ).toBe(true);
 }

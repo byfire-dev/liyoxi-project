@@ -1,4 +1,5 @@
 import {
+  mLicenseLetterTestConsent,
   mLicenseLetterList,
   mLicenseLetterSummary,
   mLicenseLetterGet,
@@ -12,6 +13,7 @@ import { AppError } from "@liyoxi/services";
 import type { LicenseViewer } from "@liyoxi/services";
 import type { Context } from "hono";
 import type { ApiEnv } from "../context.js";
+import { idemOf } from "../http/idempotency.js";
 import { ok } from "../http/errors.js";
 import { merchantSessionOf } from "../http/merchant-auth.js";
 import { defineHandler } from "../routing/define.js";
@@ -30,6 +32,25 @@ const privateOk = async <T>(c: Context<ApiEnv>, read: () => Promise<T>) => {
   return ok(c, await read());
 };
 export const licenseLetterHandlers = [
+  defineHandler(mLicenseLetterTestConsent, async (c) =>
+    privateOk(c, async () =>
+      LicenseLetterDetailSchema.parse(
+        await c.var.runtime.licenseRead.confirmTest(
+          viewer(c),
+          c.req.valid("param").licenseLetterId,
+          c.req.valid("json"),
+          {
+            requestId: c.var.requestId,
+            ip: c.var.clientIp,
+            userAgent: c.req.header("User-Agent") ?? null,
+            authMethod: "weapp",
+            sessionId: c.var.sessionId ?? null,
+          },
+          { idem: idemOf(c) },
+        ),
+      ),
+    ),
+  ),
   defineHandler(mLicenseLetterList, async (c) =>
     privateOk(c, async () =>
       LicenseLetterPageSchema.parse(

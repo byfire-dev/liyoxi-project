@@ -62,6 +62,26 @@ function scope(
 }
 
 describe("授权书真实任务关闭边界", () => {
+  it("sweep重投只向队列发送契约字段，attemptNo只用于任务标识", async () => {
+    const { f, id } = await fresh();
+    const enqueue = vi.fn<Parameters<typeof createDocsRenderRuntime>[0]["channel"]["enqueue"]>(
+      async () => {},
+    );
+    const runtime = createDocsRenderRuntime({
+      tx: f.runtime.tx,
+      clock: f.clock,
+      convergence: f.licenseDeps,
+      media: f.runtime.media,
+      channel: { enqueue },
+      alerts: alertsOf(f.runtime.assembly),
+      allowStamp: true,
+    });
+    closers.push(runtime.close);
+    const ref = { revisionId: id, attemptNo: 2 };
+    await runtime.enqueue(ref, `docs-sweep-${id}-2`);
+    expect(enqueue).toHaveBeenCalledOnce();
+    expect(enqueue.mock.calls[0]?.[2]).toEqual({ revisionId: id });
+  });
   it("未配置重复投递不认领、不消耗尝试、不生成文件", async () => {
     const { f, id } = await fresh(),
       runtime = scope(f);

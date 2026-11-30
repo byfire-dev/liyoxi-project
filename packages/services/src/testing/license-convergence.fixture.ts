@@ -40,6 +40,7 @@ export async function createLicenseConvergenceFixture(
     redisKeyPrefix: string;
     clock?: AdjustableClock;
     withAdProduction?: boolean;
+    licenseTestConsent?: boolean;
   },
 ) {
   await assertM1LicenseTestDatabase(prisma, options.databaseUrl);
@@ -53,6 +54,7 @@ export async function createLicenseConvergenceFixture(
       env: {
         ...loadEnv({
           APP_ENV: "test",
+          ...(options.licenseTestConsent ? { LYX_LICENSE_TEST_CONSENT: "1" } : {}),
           DATABASE_URL: options.databaseUrl,
           REDIS_URL: options.redisUrl,
           PORTAL_PUBLIC_ORIGIN: M1_LICENSE_TEST_INPUTS.portalPublicOrigin,

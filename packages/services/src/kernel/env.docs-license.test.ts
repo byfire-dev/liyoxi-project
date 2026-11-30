@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { EnvError, loadEnv } from "./env.js";
 
@@ -61,4 +64,36 @@ it("拒绝非根地址与隐式URL归一化，不在错误中回显配置", () =
       expect(diagnostic).not.toContain("fake-secret");
     }
   }
+});
+
+it("测试授权勾选缺省关闭，只允许显式非正式环境且拒绝非法值", () => {
+  expect(loadEnv(base).LYX_LICENSE_TEST_CONSENT).toBeUndefined();
+  for (const APP_ENV of ["local", "test"]) {
+    expect(
+      loadEnv({ ...base, APP_ENV, LYX_LICENSE_TEST_CONSENT: "1" }).LYX_LICENSE_TEST_CONSENT,
+    ).toBe(true);
+    expect(
+      loadEnv({ ...base, APP_ENV, LYX_LICENSE_TEST_CONSENT: "0" }).LYX_LICENSE_TEST_CONSENT,
+    ).toBeUndefined();
+  }
+  const dir = mkdtempSync(join(tmpdir(), "lyx-consent-env-"));
+  try {
+    writeFileSync(join(dir, "db"), base.DATABASE_URL);
+    writeFileSync(join(dir, "redis"), base.REDIS_URL);
+    expect(
+      loadEnv({
+        APP_ENV: "stg",
+        DATABASE_URL_FILE: join(dir, "db"),
+        REDIS_URL_FILE: join(dir, "redis"),
+        LYX_LICENSE_TEST_CONSENT: "1",
+      }).LYX_LICENSE_TEST_CONSENT,
+    ).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+  for (const APP_ENV of ["prod", "production", "", "unknown"]) {
+    expect(() => loadEnv({ ...base, APP_ENV, LYX_LICENSE_TEST_CONSENT: "1" })).toThrow(EnvError);
+  }
+  for (const value of ["true", "2", "yes"])
+    expect(() => loadEnv({ ...base, LYX_LICENSE_TEST_CONSENT: value })).toThrow(EnvError);
 });
