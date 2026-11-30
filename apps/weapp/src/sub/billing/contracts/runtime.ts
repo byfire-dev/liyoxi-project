@@ -7,6 +7,7 @@ const shot = () => {
   if (process.env.TARO_ENV !== "h5") return null;
   const scene = (globalThis as { __LYX_BILLING_SHOT__?: string }).__LYX_BILLING_SHOT__;
   return scene === "contracts-old-version" ||
+    scene === "contracts-scroll" ||
     scene === "contracts-clerk" ||
     scene?.startsWith("contracts-license-")
     ? scene

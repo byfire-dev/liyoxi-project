@@ -1381,7 +1381,7 @@ async function shoot(target) {
       if (target.kind === "billing" && target.scene.startsWith("contracts-")) {
         if (target.scene.startsWith("contracts-license-"))
           await runLicenseContractsRegression(page, target.scene);
-        else await runContractsRegression(page, target.scene);
+        else await runContractsRegression(page, target.scene, outDir);
       }
       if (target.kind === "billing" && target.scene.startsWith("ledger-"))
         await runLedgerRegression(page, target.scene);
