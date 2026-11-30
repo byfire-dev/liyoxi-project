@@ -137,7 +137,13 @@ export async function pushPackage(
   if (!t.orderItem.agreedLaunchDate) blockers.push({ code: "launch_date_missing" });
   if (calendarDate(deps.clock.now()) > dateOf(t.orderItem.usageEndDate)!)
     blockers.push({ code: "usage_ended" });
-  if (blockers.length) throw new AppError("PACKAGE_PUSH_BLOCKED", { details: { blockers } });
+  if (blockers.length)
+    throw new AppError("PACKAGE_PUSH_BLOCKED", {
+      ...(license.some((row) => row.blockers.includes("test_consent_required"))
+        ? { message: "请商家先在小程序“合同与授权书”中阅读并勾选确认测试授权书" }
+        : {}),
+      details: { blockers },
+    });
   if (!deps.publish) throw new AppError("INTERNAL", { message: "真实上线任务服务尚未装配" });
   const { release, expiresAt } = await writeDeliveryRelease(
     tx,

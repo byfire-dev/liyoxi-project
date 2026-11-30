@@ -2,11 +2,11 @@
 
 由 `working/routemap.json` 生成，请勿手改；每条接口的字段级定义见对应文档的章节。
 
-共 667 条（V1.0 611，V1.1 56）。列说明：“判权”为后台权限点或商家端能力点（`assert-in-handler` 表示处理器内按对象判定，见约定 C66）；“幂等”见约定 C46–C50。
+共 668 条（V1.0 612，V1.1 56）。列说明：“判权”为后台权限点或商家端能力点（`assert-in-handler` 表示处理器内按对象判定，见约定 C66）；“幂等”见约定 C46–C50。
 
 | 端 | 前缀 | 文档 | 接口数 |
 | --- | --- | --- | --- |
-| 商家端（小程序） | `/api/v1/m` | [m01-account](m01-account.md)、[m02-tenant](m02-tenant.md)、[m03-profile-asset](m03-profile-asset.md)、[m04-mall-order](m04-mall-order.md)、[m05-delivery-publish](m05-delivery-publish.md)、[m06-ad](m06-ad.md)、[m07-billing](m07-billing.md)、[m08-support-misc](m08-support-misc.md) | 167 |
+| 商家端（小程序） | `/api/v1/m` | [m01-account](m01-account.md)、[m02-tenant](m02-tenant.md)、[m03-profile-asset](m03-profile-asset.md)、[m04-mall-order](m04-mall-order.md)、[m05-delivery-publish](m05-delivery-publish.md)、[m06-ad](m06-ad.md)、[m07-billing](m07-billing.md)、[m08-support-misc](m08-support-misc.md) | 168 |
 | 运营管理后台 | `/api/v1/admin` | [a01-system](a01-system.md)、[a02-workbench-report](a02-workbench-report.md)、[a03-merchant](a03-merchant.md)、[a04-content](a04-content.md)、[a05-order-delivery](a05-order-delivery.md)、[a06-publish](a06-publish.md)、[a07-billing-finance](a07-billing-finance.md)、[a08-support](a08-support.md)、[a09-ops](a09-ops.md) | 470 |
 | 电脑端下载页 | `/api/v1/portal` | [p01-portal](p01-portal.md) | 15 |
 | 外部回调与探活 | `/api/v1/hooks` | [h01-hooks](h01-hooks.md) | 15 |
@@ -150,6 +150,7 @@
 | `m.takedownTask.list` | GET | `/m/takedown-tasks` | 下架任务（?tab=pending\|done）：剧目、账号、使用期止日、应完成日；无任务时给出最早结束剧目与下架任务生成日 | `publish.read` | none | V1.0 | 3.21 |
 | `m.takedownTask.summary` | GET | `/m/takedown-tasks/summary` | 发布任务页“待下架 N / 已完成 N”中下架任务一侧的计数，键与列表 tab 取值一致 | `publish.read` | none | V1.0 | 3.22 |
 | `m.takedownTask.confirm` | POST | `/m/takedown-tasks/{takedownTaskId}/confirm` | 确认已下架 {method: delete \| private \| not_published} | `publish.takedown_confirm` | required | V1.0 | 3.23 |
+| `m.licenseLetter.testConsent` | POST | `/m/license-letters/{licenseLetterId}/test-consent` | 预发授权书勾选确认：绑定当前版次与正文摘要，仅测试用途 | `contract.read` | required | V1.0 | 3.26a |
 
 ### [商家端：广告](m06-ad.md)
 

@@ -43,6 +43,7 @@
 | `m.licenseLetter.summary` | `GET /m/license-letters/summary` | 合同页“定制内容授权书 · N” | member；`contract.read` | none（查询） |
 | `m.licenseLetter.get` | `GET /m/license-letters/{licenseLetterId}` | 授权书详情（预览） | member；`contract.read` | none（查询） |
 | `m.licenseLetter.downloadUrls` | `POST /m/license-letters/{licenseLetterId}/download-urls` | 签发授权书 PDF 的 5 分钟地址 | member；`contract.read` | none（签发短时地址） |
+| `m.licenseLetter.testConsent` | `POST /m/license-letters/{licenseLetterId}/test-consent` | 确认非正式环境的授权书测试样张 | member；`contract.read`；仅老板 | required |
 | `m.performanceReport.list` | `GET /m/performance-reports` | V1.1：投放数据 | member；V1.1 定 | none（查询） |
 | `m.performanceUpload.create` | `POST /m/performance-uploads` | V1.1：上传作品数据截图 | member；V1.1 定 | required |
 
@@ -1517,6 +1518,17 @@
 **说明**：
 - 只回预览内容与元数据，PDF 地址经 `m.licenseLetter.downloadUrls` 签发（A19）。
 - 原型的“正式授权书以双方签章版本为准”先不写（签署方式待法务，B3；设计规范 11 节）；页面写“使用期结束当日须下架全部剧集”。
+
+### 3.26a m.licenseLetter.testConsent　确认测试授权书
+
+仅 `local/test/stg` 显式启用 `LYX_LICENSE_TEST_CONSENT=1` 时可用，缺省关闭；`prod` 启用时报配置错误。与正式电子签章隔离，关闭时写接口返回 `NOT_FOUND`，读接口不返回测试字段。
+
+- 路由：`POST /m/license-letters/{licenseLetterId}/test-consent`。认证 `member`，能力 `contract.read`，仅当前主体老板；必传 `Idempotency-Key`，不另要求 step-up。
+- 输入：`revisionId`（UUID）、`contentFp`、`termsFp`（SHA-256）、`accepted: true`。三个指纹/版次均取当前详情的 `testConsent`，禁止客户端自己生成。
+- 读详情增加可选 `testOnly`、`testConsent`（版次、内容及条款指纹、测试用途声明、完整测试预览、`acceptedAt`）；预览的 `signMode=test_checkbox` 明确未电子签署。测试字段不取代正常 PDF/签章字段。
+- 成功返回更新后的 `LicenseLetterDetail`，`Cache-Control: no-store`。仅追加 `docs.license.test_consent` 审计，记录实际老板、时间、主体/门店、授权书及版次、内容与条款指纹；不改变 `renderStatus/currentRevisionId/fileId/signMode/platformSignedAt`，不生成 PDF。
+- 事务锁序沿用订单/订单项后授权书；重放和并发只留一份本版确认。归属、账号或授权期不符及已作废拒绝；过期拒绝；换版或指纹不符返回 `PRECONDITION_CHANGED`，页面重新加载并清除勾选。
+- 交付仍要求全部当前发布账号的授权书都满足精确版次确认，保留质检、账号与其他交付守卫。正式策略仍只认当前已出件 PDF。测试声明不构成正式商业授权。
 
 ### 3.27 m.licenseLetter.downloadUrls　下载授权书 PDF
 

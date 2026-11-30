@@ -19,6 +19,7 @@ import { PageBody } from "@/components/PageBody";
 import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { TextButton } from "@/components/TextButton";
+import { newIdempotencyKey } from "@/lib/runtime";
 import { account, useAccount } from "@/lib/account-runtime";
 import { useContextStore } from "@/stores/context";
 import { useSessionStore } from "@/stores/session";
@@ -101,6 +102,7 @@ function ContractsContent({ orderId }: { orderId?: string }) {
   const [licenseModel] = useState(() =>
     createLicenseModel({
       api: createLicenseApi(contractsRequest),
+      key: () => newIdempotencyKey("license_test_consent"),
       document: contractsDocument(),
       context: () => ({ ...licenseContext(contextInput()), orderId }),
       now: () => Date.now(),

@@ -1,3 +1,4 @@
+import { currentTestLicenseRevision, testLicenseAcceptedAt } from "./license-test-consent.js";
 import type { Tx } from "../kernel/index.js";
 import type { LicenseFacts } from "./license-facts.js";
 import { LicenseLetterSnapshotSchema } from "./license-facts.js";
@@ -19,7 +20,7 @@ export interface LicenseReadyFile {
 export interface LicenseReadiness {
   readonly orderItemId: string;
   readonly ready: boolean;
-  readonly blockers: readonly ("missing" | "legal_mismatch" | "revision_pending" | "file_not_ready")[];
+  readonly blockers: readonly ("missing" | "legal_mismatch" | "revision_pending" | "file_not_ready" | "test_consent_required")[];
 }
 
 /** Caller holds current order/item and letter locks. Read only; never signs or renders inside TX. */
@@ -27,6 +28,7 @@ export async function readLicenseReadiness(
   tx: Tx,
   facts: readonly LicenseFacts[],
   readFiles: (tx: Tx, ids: readonly string[]) => Promise<readonly LicenseReadyFile[]>,
+  testConsentEnabled = false,
 ): Promise<LicenseReadiness[]> {
   if (!facts.length) return [];
   const letters = await tx.licenseLetter.findMany({
@@ -38,7 +40,7 @@ export async function readLicenseReadiness(
     const latest = letter.revisions[0];
     return latest?.fileId ? [latest.fileId] : [];
   }))])).map((file) => [file.id, file]));
-  return facts.map((item) => {
+  return Promise.all(facts.map(async (item) => {
     const blockers = new Set<LicenseReadiness["blockers"][number]>();
     const rows = letters.filter((letter) => letter.orderItemId === item.orderItemId);
     if (!licenseEligible(item.phase)) blockers.add("legal_mismatch");
@@ -51,6 +53,12 @@ export async function readLicenseReadiness(
         continue;
       }
       const letter = matches[0]!, latest = letter.revisions[0];
+      if (testConsentEnabled) {
+        const revision = currentTestLicenseRevision(letter, latest, item);
+        if (!revision) blockers.add("legal_mismatch");
+        else if (!(await testLicenseAcceptedAt(tx, letter, revision))) blockers.add("test_consent_required");
+        continue;
+      }
       // A newer queued/corrected legal version cannot borrow the previous downloadable PDF.
       if (!latest || latest.renderStatus !== "ready" || letter.currentRevisionId !== latest.id || !latest.readyAt) {
         blockers.add("revision_pending");
@@ -70,5 +78,5 @@ export async function readLicenseReadiness(
         !latest.pdfSha256 || file.sha256 !== latest.pdfSha256) blockers.add("file_not_ready");
     }
     return { orderItemId: item.orderItemId, ready: blockers.size === 0, blockers: [...blockers] };
-  });
+  }));
 }

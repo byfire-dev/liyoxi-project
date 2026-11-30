@@ -377,6 +377,7 @@ describe("键名清单", () => {
       "PORTAL_PUBLIC_ORIGIN",
       "PORTAL_TICKET_TTL",
       "LYX_PDF_FONT_DIR",
+      "LYX_LICENSE_TEST_CONSENT",
       "ESIGN_SSM_REGION",
       "ESIGN_SSM_SECRET_NAME",
       "ESIGN_SSM_VERSION_ID",

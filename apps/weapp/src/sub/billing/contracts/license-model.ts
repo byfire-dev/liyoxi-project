@@ -44,6 +44,8 @@ export interface LicenseState {
   detailLoading: boolean;
   detailError: string | null;
   documentBusy: boolean;
+  testChecked: boolean;
+  confirming: boolean;
 }
 const empty = (): LicenseState => ({
   page: null,
@@ -56,6 +58,8 @@ const empty = (): LicenseState => ({
   detailLoading: false,
   detailError: null,
   documentBusy: false,
+  testChecked: false,
+  confirming: false,
 });
 
 function documentError(error: unknown) {
@@ -74,12 +78,14 @@ export function createLicenseModel(deps: {
   context(): LicenseContext;
   changed(state: LicenseState): void;
   now(): number;
+  key(): string;
 }) {
   let state = empty(),
     active = false,
     generation = 0,
     detailGeneration = 0;
   let pageKey: string | null = null;
+  let confirmationKey: string | null = null;
   const set = (patch: Partial<LicenseState>) => {
     state = { ...state, ...patch };
     deps.changed(state);
@@ -154,6 +160,7 @@ export function createLicenseModel(deps: {
   }
   function closeDetail() {
     detailGeneration++;
+    confirmationKey = null;
     deps.document.cancel();
     set({
       selected: null,
@@ -161,6 +168,8 @@ export function createLicenseModel(deps: {
       detailLoading: false,
       detailError: null,
       documentBusy: false,
+      testChecked: false,
+      confirming: false,
     });
   }
   async function read(item: LicenseCard) {
@@ -174,6 +183,7 @@ export function createLicenseModel(deps: {
       !state.page?.items.some((candidate) => candidate === item)
     )
       return;
+    confirmationKey = null;
     const own = ++detailGeneration,
       valid = guard();
     const current = () => valid() && own === detailGeneration;
@@ -182,6 +192,8 @@ export function createLicenseModel(deps: {
       selected: item,
       detail: null,
       detailLoading: true,
+      testChecked: false,
+      confirming: false,
       detailError: null,
       documentBusy: false,
     });
@@ -225,6 +237,68 @@ export function createLicenseModel(deps: {
     load,
     read,
     closeDetail,
+    setTestChecked(checked: boolean) {
+      if (!state.confirming && state.detail?.testConsent && !state.detail.testConsent.acceptedAt)
+        set({ testChecked: checked });
+    },
+    async confirmTest() {
+      const detail = state.detail,
+        confirmation = detail?.testConsent;
+      if (
+        !active ||
+        !detail ||
+        !confirmation ||
+        confirmation.acceptedAt ||
+        !state.testChecked ||
+        state.confirming ||
+        state.detailLoading ||
+        deps.context().role !== "owner" ||
+        scopeKey(deps.context()) !== pageKey
+      )
+        return;
+      const own = detailGeneration,
+        valid = guard();
+      const current = () => valid() && own === detailGeneration;
+      confirmationKey ??= deps.key();
+      set({ confirming: true, detailError: null });
+      try {
+        const result = await deps.api.confirmTest(
+          detail.licenseLetterId,
+          {
+            revisionId: confirmation.revisionId,
+            contentFp: confirmation.contentFp,
+            termsFp: confirmation.termsFp,
+            accepted: true,
+          },
+          confirmationKey,
+        );
+        if (!current()) return;
+        if (
+          result.licenseLetterId !== detail.licenseLetterId ||
+          result.storeId !== detail.storeId ||
+          result.orderId !== detail.orderId ||
+          result.testConsent?.revisionId !== confirmation.revisionId ||
+          result.testConsent?.contentFp !== confirmation.contentFp ||
+          result.testConsent?.termsFp !== confirmation.termsFp ||
+          !result.testConsent.acceptedAt
+        )
+          throw new Error("确认结果不匹配");
+        set({ detail: result, testChecked: false });
+      } catch (error) {
+        if (!current()) return;
+        const stale = error instanceof ApiError && error.error === "PRECONDITION_CHANGED";
+        if (stale && state.selected) {
+          const selected = state.selected;
+          const reload = read(selected);
+          const reloadGeneration = detailGeneration;
+          await reload;
+          if (valid() && reloadGeneration === detailGeneration && state.selected === selected)
+            set({ detailError: "测试授权书已变更，请重新阅读并勾选", testChecked: false });
+        } else if (current()) set({ detailError: "确认未完成，请重试" });
+      } finally {
+        if (current()) set({ confirming: false });
+      }
+    },
     async openPdf(revNo?: number) {
       const detail = state.detail;
       const context = deps.context();

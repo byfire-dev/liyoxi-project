@@ -56,6 +56,7 @@ export const ENV_KEYS: readonly string[] = [
   "PORTAL_PUBLIC_ORIGIN",
   "PORTAL_TICKET_TTL",
   "LYX_PDF_FONT_DIR",
+  "LYX_LICENSE_TEST_CONSENT",
   "ESIGN_SSM_REGION",
   "ESIGN_SSM_SECRET_NAME",
   "ESIGN_SSM_VERSION_ID",
@@ -231,6 +232,7 @@ export interface Env {
   /** Description only: loadEnv never opens the worker STS credential file. */
   readonly ESIGN_SSM?: EsignSsmEnvConfig;
   readonly LYX_PDF_FONT_DIR?: string;
+  readonly LYX_LICENSE_TEST_CONSENT?: boolean;
   readonly WECHAT_PAY?: WechatPayEnvConfig;
   /** 独立可选的严格模型配置；本片只解析，不装配或启用驱动。 */
   readonly ASR_TENCENT?: AsrTencentEnvConfig;
@@ -1490,6 +1492,11 @@ export function loadEnv(
     issues.push({ key: "PORTAL_TICKET_TTL", reason: "须为正整数秒（不超过2147483647）" });
   const esignSsm = readEsignSsm(source, issues);
   const pdfFontDir = readPdfFontDir(source, issues);
+  const licenseTestConsent = read(source, "LYX_LICENSE_TEST_CONSENT");
+  if (licenseTestConsent !== undefined && !["0", "1"].includes(licenseTestConsent))
+    issues.push({ key: "LYX_LICENSE_TEST_CONSENT", reason: "只能为0或1" });
+  if (licenseTestConsent === "1" && !["local", "test", "stg"].includes(appEnv ?? ""))
+    issues.push({ key: "LYX_LICENSE_TEST_CONSENT", reason: "勾选测试确认只允许非正式环境" });
   const stagingPay = readStagingPay(source, appEnv, issues);
   const alerts = readAlerts(source, issues);
   const serverErrors = readServerErrors(source, issues);
@@ -1575,6 +1582,7 @@ export function loadEnv(
     ...(portalTicketTtl === undefined ? {} : { PORTAL_TICKET_TTL: portalTicketTtl }),
     ...(esignSsm ? { ESIGN_SSM: esignSsm } : {}),
     ...(pdfFontDir ? { LYX_PDF_FONT_DIR: pdfFontDir } : {}),
+    ...(licenseTestConsent === "1" ? { LYX_LICENSE_TEST_CONSENT: true } : {}),
     ...(stagingPay ? { STAGING_PAY: stagingPay } : {}),
     ...(alerts ? { ALERTS: alerts } : {}),
     ...(serverErrors ? { SERVER_ERRORS: serverErrors } : {}),

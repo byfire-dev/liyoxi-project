@@ -510,6 +510,23 @@
       "transitions": []
     },
     {
+      "operationId": "m.licenseLetter.testConsent",
+      "method": "POST",
+      "path": "/m/license-letters/{licenseLetterId}/test-consent",
+      "section": "3.26a",
+      "requestSchemas": [
+        "LicenseTestConsentBody"
+      ],
+      "responseSchema": "LicenseLetterDetail",
+      "errors": [
+        "PRECONDITION_CHANGED"
+      ],
+      "events": [],
+      "permission": null,
+      "capability": "contract.read",
+      "transitions": []
+    },
+    {
       "operationId": "m.licenseLetter.downloadUrls",
       "method": "POST",
       "path": "/m/license-letters/{licenseLetterId}/download-urls",
@@ -893,7 +910,8 @@
         "isRendering",
         "voidReason",
         "voidedAt",
-        "canDownload"
+        "canDownload",
+        "testOnly"
       ]
     },
     {
@@ -921,7 +939,8 @@
         "voidedAt",
         "canDownload",
         "preview",
-        "revisions"
+        "revisions",
+        "testConsent"
       ]
     },
     {
@@ -1205,6 +1224,15 @@
         "escalatedAt",
         "actions",
         "replayed"
+      ]
+    },
+    {
+      "name": "LicenseTestConsentBody",
+      "fields": [
+        "revisionId",
+        "contentFp",
+        "termsFp",
+        "accepted"
       ]
     }
   ],

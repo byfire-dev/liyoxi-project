@@ -2,7 +2,11 @@ import type { LicenseLetter, LicenseLetterRevision } from "@liyoxi/db";
 import type { LicenseLetterCard, LicenseLetterDetail, LicenseLetterFilter, LicenseLetterQuery, LicenseLetterDownloadBody, LicenseLetterDownloadUrl, LicenseLetterPreview } from "@liyoxi/contract";
 import { calendarDate } from "@liyoxi/shared/time";
 import { maskUscc } from "@liyoxi/shared/mask";
-import { AppError } from "../kernel/index.js";
+import { AppError, lockRows } from "../kernel/index.js";
+import type { IdempotencyContext } from "../kernel/index.js";
+import type { LicenseTestConsentBody } from "@liyoxi/contract";
+import { currentTestLicenseRevision, testLicenseAcceptedAt } from "./license-test-consent.js";
+import { LICENSE_TEST_NOTICE, LICENSE_TEST_CLAUSES, LICENSE_TEST_TERMS_FP } from "./license-test-terms.js";
 import type { Clock, IdentityContext, Tx, TxRunner } from "../kernel/index.js";
 import { record, readLicenseRenderResults } from "../audit/index.js";
 import type { AuditRequestMeta, LicenseRenderIssue } from "../audit/index.js";
@@ -13,6 +17,7 @@ import { parseLicenseLetterSnapshot } from "./license-facts.js";
 
 export interface LicenseViewer { readonly identity: IdentityContext; readonly merchantUserId: string; readonly entityId: string }
 export interface LicenseReadDeps {
+  readonly testConsentEnabled?: boolean;
   readonly tx: TxRunner; readonly clock: Clock;
   readonly facts: LicenseConvergenceDeps["facts"];
   readonly snapshot: LicenseConvergenceDeps["snapshot"];
@@ -35,7 +40,7 @@ export async function licenseIssues(tx: Tx, row: LicenseReadRow): Promise<Readon
     return [revision.id, valid ? latest.issue : null];
   }));
 }
-export async function licenseCard(tx: Tx, deps: Pick<LicenseReadDeps, "facts" | "snapshot" | "clock">, row: LicenseReadRow): Promise<LicenseLetterCard> {
+export async function licenseCard(tx: Tx, deps: Pick<LicenseReadDeps, "facts" | "snapshot" | "clock" | "testConsentEnabled">, row: LicenseReadRow): Promise<LicenseLetterCard> {
   const current = row.revisions.find((revision) => revision.id === row.currentRevisionId && revision.renderStatus === "ready" && revision.fileId !== null && revision.readyAt !== null);
   const snapshot = current ? parseLicenseLetterSnapshot(current.letterSnapshot) : null;
   const facts = snapshot ? null : (await deps.facts.readLicenseFacts(tx, [row.orderItemId])).find((item) => item.entityId === row.entityId && item.storeId === row.storeId);
@@ -45,6 +50,7 @@ export async function licenseCard(tx: Tx, deps: Pick<LicenseReadDeps, "facts" | 
   const issues = latest && row.status !== "voided" && latest.renderStatus === "failed" ? await licenseIssues(tx, row) : new Map<string, LicenseRenderIssue | null>();
   const expired = row.status === "effective" && isoDate(row.periodEnd) < calendarDate(deps.clock.now());
   return {
+    ...(deps.testConsentEnabled ? { testOnly: true } : {}),
     licenseLetterId: row.id, letterNo: row.letterNo, orderId: row.dramaOrderId, orderNo: snapshot?.orderNo ?? facts!.orderNo,
     orderItemId: row.orderItemId, storeId: row.storeId, dramaTitle: snapshot?.drama.name ?? scope!.name, episodeCount: snapshot?.drama.episodes ?? scope!.episodes,
     platform: row.platform as LicenseLetterCard["platform"], accountName: snapshot?.account.name ?? facts!.accounts.find((account) => account.channelAccountId === row.channelAccountId)?.name ?? "",
@@ -86,7 +92,46 @@ const readRow = async (tx: Tx, deps: Pick<LicenseReadDeps, "ownerAccess">, viewe
   return row;
 };
 export function createLicenseRead(deps: LicenseReadDeps) {
+  const detail = async (tx: Tx, viewer: LicenseViewer, id: string): Promise<LicenseLetterDetail> => {
+    const row = await readRow(tx, deps, viewer, id);
+    const card = await licenseCard(tx, deps, row);
+    const current = row.revisions.find((revision) => revision.id === row.currentRevisionId && revision.renderStatus === "ready" && revision.readyAt !== null);
+    const fact = deps.testConsentEnabled ? (await deps.facts.readLicenseFacts(tx, [row.orderItemId]))[0] : undefined;
+    const candidate = deps.testConsentEnabled && card.displayStatus !== "expired" ? currentTestLicenseRevision(row, row.revisions[0], fact) : null;
+    const testConsent = candidate ? {
+      revisionId: candidate.id, contentFp: candidate.contentFp, termsFp: LICENSE_TEST_TERMS_FP,
+      notice: LICENSE_TEST_NOTICE, acceptedAt: await testLicenseAcceptedAt(tx, row, candidate),
+      preview: { ...preview(deps, candidate), clauses: [...LICENSE_TEST_CLAUSES], signMode: "test_checkbox" as const },
+    } : undefined;
+    return { ...card, ...(testConsent ? { testConsent } : {}), preview: current ? preview(deps, current) : null,
+      revisions: row.revisions.filter((revision) => revision.renderStatus === "ready" && revision.readyAt !== null)
+        .map((revision) => ({ revNo: revision.revNo, reason: revision.reason as LicenseLetterDetail["revisions"][number]["reason"], issuedAt: revision.readyAt!.toISOString() })) };
+  };
   return {
+    confirmTest: async (viewer: LicenseViewer, id: string, input: LicenseTestConsentBody, meta: AuditRequestMeta,
+      options: { idem?: IdempotencyContext } = {}): Promise<LicenseLetterDetail> => {
+      if (!deps.testConsentEnabled) throw new AppError("NOT_FOUND");
+      if (input.accepted !== true) throw new AppError("VALIDATION_FAILED");
+      await deps.tx.run((tx) => readRow(tx, deps, viewer, id));
+      return deps.tx.run(async (tx) => {
+        const initial = await readRow(tx, deps, viewer, id);
+        const facts = await deps.facts.getLicenseFacts(tx, [initial.orderItemId]);
+        await lockRows(tx, "license_letter", [id]);
+        const row = await readRow(tx, deps, viewer, id);
+        const revision = currentTestLicenseRevision(row, row.revisions[0], facts[0]);
+        if (!revision || revision.id !== input.revisionId || revision.contentFp !== input.contentFp || input.termsFp !== LICENSE_TEST_TERMS_FP)
+          throw new AppError("PRECONDITION_CHANGED", { message: "测试授权书已变更，请重新阅读并勾选确认" });
+        if (row.periodEnd.toISOString().slice(0, 10) < calendarDate(deps.clock.now()))
+          throw new AppError("STATE_NOT_ALLOWED", { message: "测试授权期限已结束" });
+        if (!(await testLicenseAcceptedAt(tx, row, revision))) await record(tx, viewer.identity.actor, meta, {
+          stream: "ops", category: "docs", action: "docs.license.test_consent", summary: "勾选确认授权书测试样张（非正式授权）",
+          target: { type: "license_letter", id }, entityId: row.entityId, storeId: row.storeId,
+          meta: { revisionId: revision.id, contentFp: revision.contentFp, termsFp: LICENSE_TEST_TERMS_FP,
+            mode: "test_checkbox", accepted: true, revNo: revision.revNo },
+        });
+        return detail(tx, viewer, id);
+      }, options);
+    },
     list: (viewer: LicenseViewer, query: LicenseLetterQuery) => deps.tx.run(async (tx) => {
       await assertLicenseOwner(tx, deps, viewer);
       const rows = await tx.licenseLetter.findMany({ where: { entityId: viewer.entityId, ...whereFilter(query), ...cursorWhere(query.cursor) }, include: { revisions: { orderBy: { revNo: "desc" } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: query.limit + 1 });
@@ -100,12 +145,7 @@ export function createLicenseRead(deps: LicenseReadDeps) {
       const effective = await tx.licenseLetter.count({ where: { ...where, status: "effective", periodEnd: { gte: new Date(`${calendarDate(deps.clock.now())}T00:00:00Z`) } } });
       return { all, effective };
     }),
-    get: (viewer: LicenseViewer, id: string): Promise<LicenseLetterDetail> => deps.tx.run(async (tx) => {
-      const row = await readRow(tx, deps, viewer, id);
-      const card = await licenseCard(tx, deps, row);
-      const current = row.revisions.find((revision) => revision.id === row.currentRevisionId && revision.renderStatus === "ready" && revision.readyAt !== null);
-      return { ...card, preview: current ? preview(deps, current) : null, revisions: row.revisions.filter((revision) => revision.renderStatus === "ready" && revision.readyAt !== null).map((revision) => ({ revNo: revision.revNo, reason: revision.reason as LicenseLetterDetail["revisions"][number]["reason"], issuedAt: revision.readyAt!.toISOString() })) };
-    }),
+    get: (viewer: LicenseViewer, id: string): Promise<LicenseLetterDetail> => deps.tx.run((tx) => detail(tx, viewer, id)),
     download: async (viewer: LicenseViewer, id: string, input: LicenseLetterDownloadBody, meta: AuditRequestMeta): Promise<LicenseLetterDownloadUrl> => {
       const select = async (tx: Tx) => {
         const row = await readRow(tx, deps, viewer, id);

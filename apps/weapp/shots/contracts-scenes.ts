@@ -1,4 +1,5 @@
 export const CONTRACT_SCENES = [
+  { name: "contracts-license-test-consent", route: "sub/billing/contracts/index" },
   { name: "contracts-old-version", route: "sub/billing/contracts/index" },
   { name: "contracts-clerk", route: "sub/billing/contracts/index" },
   { name: "contracts-license-list", route: "sub/billing/contracts/index" },

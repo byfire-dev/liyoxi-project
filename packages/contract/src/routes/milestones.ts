@@ -113,6 +113,7 @@ export const ROUTE_PLACEMENTS = {
   "m.sample.downloadUrls": "M1",
   "m.licenseLetter.downloadUrls": "M5",
   "m.licenseLetter.get": "M5",
+  "m.licenseLetter.testConsent": "M5",
   "m.licenseLetter.list": "M5",
   "m.licenseLetter.summary": "M5",
   "m.sample.requestChange": "M5",

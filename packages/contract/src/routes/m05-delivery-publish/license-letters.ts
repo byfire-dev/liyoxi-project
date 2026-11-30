@@ -3,6 +3,7 @@
 import { merchantRoute } from "../builders.js";
 import { okResponse, errorResponses } from "../../common/index.js";
 import {
+  LicenseTestConsentBodySchema,
   LicenseLetterQuerySchema,
   LicenseLetterFilterSchema,
   LicenseLetterParamSchema,
@@ -78,6 +79,28 @@ export const mLicenseLetterDownloadUrls = merchantRoute({
   },
   responses: {
     ...okResponse(LicenseLetterDownloadUrlSchema),
+    ...errorResponses(400, 401, 403, 404, 409, 500),
+  },
+});
+
+/** Explicit non-production acceptance; never creates a signed PDF or electronic-signature fact. */
+export const mLicenseLetterTestConsent = merchantRoute({
+  method: "post",
+  path: "/m/license-letters/{licenseLetterId}/test-consent",
+  operationId: "m.licenseLetter.testConsent",
+  summary: "预发授权书勾选确认：绑定当前版次与正文摘要，仅测试用途",
+  "x-capability": "contract.read",
+  "x-clerk-view": "none",
+  "x-idempotent": "required",
+  request: {
+    params: LicenseLetterParamSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: LicenseTestConsentBodySchema } },
+    },
+  },
+  responses: {
+    ...okResponse(LicenseLetterDetailSchema),
     ...errorResponses(400, 401, 403, 404, 409, 500),
   },
 });

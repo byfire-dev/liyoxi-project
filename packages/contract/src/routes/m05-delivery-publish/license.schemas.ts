@@ -45,6 +45,7 @@ export const LicenseRenderIssueSchema = z
   .openapi("LicenseRenderIssue");
 export const LicenseLetterCardSchema = z
   .strictObject({
+    testOnly: z.boolean().optional(),
     licenseLetterId: IdSchema,
     letterNo: z.string(),
     orderId: IdSchema,
@@ -102,7 +103,25 @@ export const LicenseLetterPreviewSchema = z
     signMode,
   })
   .openapi("LicenseLetterPreview");
+export const LicenseTestConsentBodySchema = z.strictObject({
+  revisionId: IdSchema,
+  contentFp: z.string().regex(/^[0-9a-f]{64}$/),
+  termsFp: z.string().regex(/^[0-9a-f]{64}$/),
+  accepted: z.literal(true),
+});
+export type LicenseTestConsentBody = z.infer<typeof LicenseTestConsentBodySchema>;
+export const LicenseTestConsentSchema = z.strictObject({
+  revisionId: IdSchema,
+  contentFp: z.string().regex(/^[0-9a-f]{64}$/),
+  termsFp: z.string().regex(/^[0-9a-f]{64}$/),
+  notice: z.string(),
+  acceptedAt: InstantSchema.nullable(),
+  preview: z
+    .strictObject({ ...LicenseLetterPreviewSchema.shape, signMode: z.literal("test_checkbox") })
+    .openapi("LicenseTestPreview"),
+});
 export const LicenseLetterDetailSchema = LicenseLetterCardSchema.extend({
+  testConsent: LicenseTestConsentSchema.optional(),
   preview: LicenseLetterPreviewSchema.nullable(),
   revisions: z.array(
     z.strictObject({

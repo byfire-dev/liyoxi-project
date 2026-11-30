@@ -56,6 +56,7 @@ import { HANDLERS } from "../routes/index.js";
 export interface TestApiOptions {
   /** Explicit test deployment origin; authorization snapshots never invent a verification host. */
   readonly portalPublicOrigin?: string;
+  readonly licenseTestConsent?: boolean;
   /** Explicit fake-key fixture compatibility; default API login keyring remains unchanged. */
   readonly merchantKeyring?: security.Keyring;
   /** Public technical template text only; signer/materials remain worker-owned. */
@@ -143,6 +144,7 @@ export function useTestApi(): TestApiHandle {
       assertTestDatabaseUrl(databaseUrl);
       const env = {
         ...loadEnv(),
+        ...(options.licenseTestConsent ? { LYX_LICENSE_TEST_CONSENT: true } : {}),
         ...(options.portalPublicOrigin ? { PORTAL_PUBLIC_ORIGIN: options.portalPublicOrigin } : {}),
         // 三份密钥用现造的假密钥：后台登录、敏感字段的用例才跑得起来
         ...fakeKeyEnv(),

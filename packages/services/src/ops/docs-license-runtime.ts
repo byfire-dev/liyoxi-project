@@ -26,10 +26,15 @@ import type { LicenseConvergenceDeps } from "../docs/index.js";
 export function createRuntimeDocsLicense(
   deps: Pick<LicenseConvergenceDeps, "clock" | "flow" | "events"> & {
     portalOrigin?: string;
+    appEnv?: "local" | "test" | "stg" | "prod";
+    testConsentEnabled?: boolean;
     keyring: () => Keyring;
   },
 ): LicenseConvergenceDeps {
+  if (deps.testConsentEnabled && !["local", "test", "stg"].includes(deps.appEnv ?? "prod"))
+    throw new TypeError("正式环境禁止授权书测试确认");
   return {
+    testConsentEnabled: deps.testConsentEnabled === true,
     clock: deps.clock,
     flow: deps.flow,
     events: deps.events,
@@ -136,7 +141,7 @@ export function createDocsLicenseAssembly(base: Assembly) {
         const facts = await value.facts.readLicenseFacts(tx, itemIds);
         assertOpen();
         if (facts.length !== itemIds.length) throw new AppError("NOT_FOUND");
-        return readLicenseReadiness(tx, facts, readMaterialFileFacts);
+        return readLicenseReadiness(tx, facts, readMaterialFileFacts, value.testConsentEnabled);
       }),
     close() {
       closed = true;

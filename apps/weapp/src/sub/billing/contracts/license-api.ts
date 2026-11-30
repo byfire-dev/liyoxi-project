@@ -27,6 +27,16 @@ export function createLicenseApi(request: RequestLayer["request"]) {
       request<LicenseSummary>(`/m/license-letters/summary?${filterQuery(filter)}`),
     get: (id: LicenseCard["licenseLetterId"]) =>
       request<LicenseDetail>(`/m/license-letters/${encodeURIComponent(id)}`),
+    confirmTest: (
+      id: LicenseCard["licenseLetterId"],
+      data: Body<"m.licenseLetter.testConsent">,
+      key: string,
+    ) =>
+      request<LicenseDetail>(`/m/license-letters/${encodeURIComponent(id)}/test-consent`, {
+        method: "POST",
+        data,
+        idempotencyKey: key,
+      }),
     download: (id: LicenseCard["licenseLetterId"], revNo?: number) =>
       request<LicenseDownload>(`/m/license-letters/${encodeURIComponent(id)}/download-urls`, {
         method: "POST",

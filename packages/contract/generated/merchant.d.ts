@@ -893,6 +893,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/m/license-letters/{licenseLetterId}/test-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 预发授权书勾选确认：绑定当前版次与正文摘要，仅测试用途 */
+        post: operations["m.licenseLetter.testConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/m/mall-config": {
         parameters: {
             query?: never;
@@ -4149,6 +4166,7 @@ export interface components {
             status: "pending_effective" | "effective" | "voided";
             /** Format: uuid */
             storeId: string;
+            testOnly?: boolean;
             /** @enum {string|null} */
             voidReason: "cancelled" | "terminated" | "account_removed" | "manual" | null;
             /** Format: date-time */
@@ -4163,6 +4181,16 @@ export interface components {
                 reason: "initial" | "go_live" | "period_changed" | "correction" | "resign";
                 revNo: number;
             }[];
+            testConsent?: {
+                /** Format: date-time */
+                acceptedAt: string | null;
+                contentFp: string;
+                notice: string;
+                preview: components["schemas"]["LicenseTestPreview"];
+                /** Format: uuid */
+                revisionId: string;
+                termsFp: string;
+            };
         };
         LicenseLetterDownloadBody: {
             revNo?: number;
@@ -4243,6 +4271,54 @@ export interface components {
             totalMissingCodePoints: number;
             truncated: boolean;
         } | null;
+        LicenseTestPreview: {
+            account: {
+                accountId: string;
+                name: string;
+                /** @enum {string} */
+                platform: "douyin" | "wechat_channels";
+            };
+            clauses: {
+                key: string;
+                text: string;
+                title: string;
+            }[];
+            consent: {
+                agreementName: string;
+                consentNo: string;
+                /** Format: date-time */
+                consentedAt: string;
+                operatorMask: string;
+            };
+            contentFp: string;
+            dramaName: string;
+            episodes: number;
+            /** Format: date-time */
+            issuedAt: string;
+            licenseeCreditCodeMask: string;
+            licenseeName: string;
+            licensorCreditCodeMask: string;
+            licensorName: string;
+            period: {
+                /** Format: date */
+                endDate: string;
+                /** Format: date */
+                startDate: string | null;
+                startText: string;
+                territory: string;
+            };
+            permits: {
+                kind: string;
+                number: string;
+                platform: string;
+            }[];
+            revNo: number;
+            /** @enum {string} */
+            signMode: "test_checkbox";
+            storeName: string;
+            /** Format: uri */
+            verifyUrl: string;
+        };
         MaintenanceNotice: {
             body: string;
             expectedEndAt: string | null;
@@ -11047,6 +11123,99 @@ export interface operations {
                         /** @enum {number} */
                         code: 0;
                         data: components["schemas"]["LicenseLetterDownloadUrl"];
+                        /** @enum {string} */
+                        message: "ok";
+                    };
+                };
+            };
+            /** @description 入参不合约定，或业务规则拒绝了输入本身 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 已登录但无权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 资源不存在，或不在当前门店、主体、数据范围内 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 状态不允许、版本冲突、唯一性冲突或幂等键冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "m.licenseLetter.testConsent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenseLetterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {boolean} */
+                    accepted: true;
+                    contentFp: string;
+                    /** Format: uuid */
+                    revisionId: string;
+                    termsFp: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {number} */
+                        code: 0;
+                        data: components["schemas"]["LicenseLetterDetail"];
                         /** @enum {string} */
                         message: "ok";
                     };
