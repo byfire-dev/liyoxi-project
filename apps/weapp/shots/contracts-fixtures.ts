@@ -8,6 +8,14 @@ const CURRENT_ID = "00000000-0000-4000-8000-000000000042";
 const USER_OLD_ID = "00000000-0000-4000-8000-000000000043";
 const USER_CURRENT_ID = "00000000-0000-4000-8000-000000000044";
 const AT = "2026-08-01T02:30:00.000Z";
+export const SCROLL_AGREEMENTS = [
+  ["member", "会员服务协议"],
+  ["points", "积分规则"],
+  ["custom_license", "定制内容授权使用协议"],
+  ["user", "用户服务协议"],
+  ["privacy", "隐私政策"],
+] as const;
+const scrollVersionId = (index: number) => `00000000-0000-4000-8000-00000000006${index}`;
 const record = {
   consentNo: "202608010000001",
   consentedAt: AT,
@@ -28,6 +36,21 @@ export function signedContracts(scene: string): Data<"m.agreementConsent.list"> 
     currentVersionId: CURRENT_ID,
     isCurrentVersionConsented: false,
   } as const;
+  if (scene === "contracts-scroll")
+    return {
+      viewerRole: "owner",
+      hasMore: false,
+      nextCursor: null,
+      items: SCROLL_AGREEMENTS.map(([agreementKey, name], index) => ({
+        ...base,
+        agreementKey,
+        name,
+        subjectKind: agreementKey === "user" || agreementKey === "privacy" ? "user" : "entity",
+        consentedVersion: { ...base.consentedVersion, agreementVersionId: scrollVersionId(index) },
+        firstConsent: { ...record, bizType: null, bizNo: null, bizTitle: null },
+        latestConsent: { ...record, bizType: null, bizNo: null, bizTitle: null },
+      })),
+    };
   if (scene === "contracts-clerk" || scene === "contracts-license-clerk")
     return {
       viewerRole: "clerk",
@@ -374,8 +397,26 @@ export function offlineContractsRequest(scene: string): RequestLayer["request"] 
     }
     if (options?.method && options.method !== "GET") throw new Error("合同样张禁止协议写操作");
     if (path.startsWith("/m/agreement-consents?")) return signedContracts(scene) as T;
+    if (scene === "contracts-scroll" && path.startsWith("/m/agreement-versions/")) {
+      const index = SCROLL_AGREEMENTS.findIndex((_, i) => path.endsWith(scrollVersionId(i)));
+      if (index < 0) throw new Error("协议滚动样张版本不存在");
+      const [agreementKey, name] = SCROLL_AGREEMENTS[index]!;
+      return {
+        ...contractVersion(++signature),
+        agreementKey,
+        name,
+        agreementVersionId: scrollVersionId(index),
+        contentHtml: Array.from(
+          { length: 24 },
+          (_, i) =>
+            `<h3>第 ${i + 1} 条 · ${name}</h3><p>仅为离线滚动测试文本，用于验证长协议可以完整阅读，标题、关闭入口和底部 PDF 按钮保持可用，不作为真实法律条款。</p>`,
+        ).join(""),
+      } satisfies Data<"m.agreementVersion.get"> as T;
+    }
     if (path === "/m/agreement-consents/summary" && !clerk)
-      return { all: 1 } satisfies Data<"m.agreementConsent.summary"> as T;
+      return {
+        all: scene === "contracts-scroll" ? 5 : 1,
+      } satisfies Data<"m.agreementConsent.summary"> as T;
     if (clerk && path === `/m/agreement-versions/${USER_OLD_ID}`) {
       return {
         ...contractVersion(++signature),

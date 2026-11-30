@@ -242,6 +242,7 @@ function ContractsContent({ orderId }: { orderId?: string }) {
         ) : null}
       </PageBody>
       <Sheet
+        className="billing-contract-sheet"
         visible={state.selected !== null}
         title={state.selected?.name ?? "所签协议"}
         description={
