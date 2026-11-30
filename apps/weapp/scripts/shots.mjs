@@ -122,6 +122,7 @@ async function runLicenseContractsRegression(page, scene) {
     await expect(detail()).toContainText("未电子签署");
     const confirm = detail().locator(".lyx-button").filter({ hasText: "确认同意（仅测试）" });
     await expect(confirm).toHaveClass(/disabled/);
+    await expect(confirm).toBeInViewport({ ratio: 0.99 });
     await page.screenshot({
       path: path.join(outDir, "billing__contracts-license-test-unchecked.png"),
     });
