@@ -4,6 +4,8 @@ import { ApiError } from "@/lib/request";
 import { createDeliveryGuard } from "@/stores/delivery";
 import { adDetail, adQuote } from "../../../../shots/ad-fixtures";
 import {
+  adError,
+  isAdAgreementUnavailable,
   adIdentity,
   adPlaybackSource,
   assertSameVersion,
@@ -15,6 +17,36 @@ import {
   quoteIdentity,
 } from "./model";
 describe("广告页面业务边界", () => {
+  it("未发布协议与真正版本变化分开提示，不能从文案或其他域推断", () => {
+    const missing = { agreementKey: "ad_service", currentAgreementVersionId: null };
+    const error = (details: unknown, symbol: ApiError["error"] = "AGREEMENT_VERSION_STALE") =>
+      new ApiError({
+        error: symbol,
+        details,
+        message: "协议已更新",
+        status: 409,
+        requestId: "test",
+      });
+    expect(isAdAgreementUnavailable(error(missing))).toBe(true);
+    expect(adError(error(missing))).toBe(
+      "广告制作协议尚未就绪，暂时无法提交需求。请联系服务经理。",
+    );
+    for (const details of [
+      undefined,
+      null,
+      "null",
+      {},
+      { agreementKey: "ad_service" },
+      { agreementKey: "ad_service", currentAgreementVersionId: "v2" },
+      { agreementKey: "ad_service", currentAgreementVersionId: "null" },
+      { agreementKey: "custom_license", currentAgreementVersionId: null },
+    ]) {
+      expect(isAdAgreementUnavailable(error(details))).toBe(false);
+      expect(adError(error(details))).toBe("协议已更新，请重新报价并阅读");
+    }
+    expect(isAdAgreementUnavailable(error(missing, "NETWORK_ERROR"))).toBe(false);
+    expect(isAdAgreementUnavailable(new Error(adError(error(missing))))).toBe(false);
+  });
   it("播放仅使用当前广告资产的未过期地址，换资产/无渠道/过期一律拒绝", () => {
     const playable = adDetail.playable!;
     expect(adPlaybackSource(adDetail, playable, 0)).toBe(playable.sources[0]!.url);

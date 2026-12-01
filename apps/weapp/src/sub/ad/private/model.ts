@@ -162,7 +162,21 @@ export function adPlaybackSource(ad: Ad, playable: Data<"m.playable.get">, now: 
     throw new Error("播放地址已失效，请重新获取当前版广告");
   return playable.sources[0].url;
 }
+export function isAdAgreementUnavailable(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.error !== "AGREEMENT_VERSION_STALE") return false;
+  const details = error.details;
+  return Boolean(
+    details &&
+    typeof details === "object" &&
+    "agreementKey" in details &&
+    details.agreementKey === "ad_service" &&
+    "currentAgreementVersionId" in details &&
+    details.currentAgreementVersionId === null,
+  );
+}
 export function adError(error: unknown): string {
+  if (isAdAgreementUnavailable(error))
+    return "广告制作协议尚未就绪，暂时无法提交需求。请联系服务经理。";
   if (error instanceof ApiError) {
     const messages: Record<string, string> = {
       AD_VERSION_STALE: "广告已更新，请刷新后核对新版本",

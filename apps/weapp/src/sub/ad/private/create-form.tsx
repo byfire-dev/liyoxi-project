@@ -38,7 +38,7 @@ export function AdCreateForm({ close, done }: { close(): void; done(id: string):
           ?.items.filter((item) => item.isSelectable) ?? [],
     };
   });
-  const q = r.data?.quote;
+  const q = r.agreementUnavailable ? undefined : r.data?.quote;
   const previous = useRef<AdQuote | null>(null);
   useEffect(() => {
     if (q && previous.current && quoteIdentity(q) !== quoteIdentity(previous.current))
@@ -90,7 +90,10 @@ export function AdCreateForm({ close, done }: { close(): void; done(id: string):
                 return;
               }
               if (!q || !choice.type || !choice.durationSec) return;
-              const fresh = await adApi.quote(choice);
+              const fresh = await adApi.quote(choice).catch((error: unknown) => {
+                if (current()) setAgreed(null);
+                throw error;
+              });
               if (!current()) return;
               if (quoteIdentity(fresh) !== quoteIdentity(q)) {
                 setAgreed(null);
@@ -121,7 +124,13 @@ export function AdCreateForm({ close, done }: { close(): void; done(id: string):
         </Button>
       }
     >
-      {r.error ? <LoadError message={r.error} onRetry={r.refresh} /> : null}
+      {r.error ? (
+        r.agreementUnavailable ? (
+          <Note tone="warning">{r.error}</Note>
+        ) : (
+          <LoadError message={r.error} onRetry={r.refresh} retrying={r.loading} />
+        )
+      ) : null}
       {recovering ? (
         <Note>提交结果尚待确认，可恢复原需求结果；修改内容后须重新核价并同意。</Note>
       ) : null}
@@ -245,9 +254,9 @@ export function AdCreateForm({ close, done }: { close(): void; done(id: string):
             我已阅读并同意广告制作协议
           </Checkbox>
         </>
-      ) : (
+      ) : r.loading ? (
         <Note>正在取得广告报价…</Note>
-      )}
+      ) : null}
     </Sheet>
   );
 }

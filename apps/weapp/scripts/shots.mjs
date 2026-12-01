@@ -568,6 +568,83 @@ async function adRegression(page, scene) {
     expect((await calls()).every((call) => call.method === "GET")).toBe(true);
     await shot("list-paged");
   }
+  if (
+    [
+      "ad-agreement-unavailable",
+      "ad-quote-error",
+      "ad-agreement-withdrawn",
+      "ad-agreement-updated",
+    ].includes(scene)
+  ) {
+    await button("制作新广告").click();
+    const sheet = page.locator(".lyx-sheet");
+    const submit = sheet.locator(".lyx-sheet__footer .lyx-button");
+    const retry = sheet.locator(".lyx-button").filter({ hasText: /^重新加载$/ });
+    if (scene === "ad-quote-error") {
+      await expect(sheet.getByText("网络暂时中断，请重试", { exact: true })).toBeVisible();
+      await expect(sheet.getByText("正在取得广告报价…", { exact: true })).toHaveCount(0);
+      await expect(submit).toHaveClass(/lyx-button--disabled/);
+      await retry.click();
+      await expect(sheet.getByText("片头", { exact: true })).toBeVisible();
+      await expect(sheet.getByText("网络暂时中断，请重试", { exact: true })).toHaveCount(0);
+      await expect(submit).toHaveClass(/lyx-button--disabled/);
+    } else {
+      if (scene !== "ad-agreement-unavailable") {
+        await sheet
+          .locator(".lyx-chip")
+          .filter({ hasText: /^片头$/ })
+          .click();
+        await sheet.locator(".lyx-chip").filter({ hasText: /^5秒$/ }).click();
+        await sheet.locator(".lyx-chip").filter({ hasText: "主推服务" }).click();
+        await sheet
+          .locator(".lyx-checkbox")
+          .filter({ hasText: "我已阅读并同意广告制作协议" })
+          .click();
+        await expect(submit).not.toHaveClass(/lyx-button--disabled/);
+        await page.evaluate(
+          (updated) =>
+            globalThis.__LYX_AD_CONTROL__.setAgreement(
+              updated ? "00000000-0000-4000-8000-000000000999" : null,
+            ),
+          scene === "ad-agreement-updated",
+        );
+        await submit.click();
+      }
+      if (scene === "ad-agreement-updated") {
+        await expect(
+          sheet.getByText("报价或协议已更新，请重新核对并同意", { exact: true }),
+        ).toBeVisible();
+        await expect(sheet.locator(".lyx-checkbox")).not.toHaveClass(/lyx-checkbox--checked/);
+        await retry.click();
+        await expect(
+          sheet.getByText("报价或协议已更新，请重新核对并同意", { exact: true }),
+        ).toHaveCount(0);
+        await expect(sheet.locator(".lyx-checkbox")).not.toHaveClass(/lyx-checkbox--checked/);
+      } else {
+        await expect(
+          sheet.getByText("广告制作协议尚未就绪，暂时无法提交需求。请联系服务经理。", {
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(retry).toHaveCount(0);
+        await expect(sheet.locator(".lyx-checkbox")).toHaveCount(0);
+        await expect(sheet.getByText("协议已更新，请重新报价并阅读", { exact: true })).toHaveCount(
+          0,
+        );
+      }
+      await expect(sheet.getByText("正在取得广告报价…", { exact: true })).toHaveCount(0);
+      await expect(submit).toHaveClass(/lyx-button--disabled/);
+    }
+    expect(
+      (await calls()).filter((call) => call.method === "POST" && call.path !== "/m/ads/quote"),
+    ).toHaveLength(0);
+    expect(await page.evaluate(() => globalThis.__LYX_AD_CONTROL__.creation())).toMatchObject({
+      createdCount: 0,
+      holdCount: 0,
+    });
+    await sheet.screenshot({ path: path.join(outDir, `${scene}.png`) });
+    return;
+  }
   if (scene === "ad-create") {
     await button("制作新广告").click();
     const sheet = page.locator(".lyx-sheet");

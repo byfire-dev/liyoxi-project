@@ -1,5 +1,15 @@
 export const AD_SCENES = [
-  ...["ad-list", "ad-empty", "ad-create", "ad-error", "ad-clerk"].map((name) => ({
+  ...[
+    "ad-list",
+    "ad-empty",
+    "ad-create",
+    "ad-error",
+    "ad-clerk",
+    "ad-agreement-unavailable",
+    "ad-quote-error",
+    "ad-agreement-withdrawn",
+    "ad-agreement-updated",
+  ].map((name) => ({
     name,
     route: "sub/ad/ads/index",
   })),
