@@ -21,6 +21,18 @@
   gap: 8px;
   margin: 12px 0;
 }
+
+// 微信原生 scroll-view 需要确定的高度，长表单才能滚到协议和勾选项。
+.ad-create-sheet {
+  height: 90vh;
+
+  .lyx-sheet__body {
+    flex: 1;
+    height: 0;
+    min-height: 0;
+  }
+}
+
 .ad-player {
   video,
   image,
