@@ -1,9 +1,9 @@
 // ADR-035 安全修复的单次例外；不接受外部配置扩大包、版本或截止时间。
 export const MINIMUM_RELEASE_AGE_MINUTES = 10080;
-export const FORGE_SECURITY_RELEASE = Object.freeze({
-  key: "node-forge@1.4.2",
-  publishedAt: "2026-10-27T14:09:15.471Z",
-  expiresAt: "2026-11-03T14:09:15.471Z",
+export const CROSS_SPAWN_SECURITY_RELEASE = Object.freeze({
+  key: "cross-spawn@7.1.0",
+  publishedAt: "2026-11-28T18:48:48.179Z",
+  expiresAt: "2026-12-05T18:48:48.179Z",
 });
 
 /** 只认原有设置和本次精确 selector，不开放通用豁免表。 */
@@ -27,7 +27,7 @@ export function checkWorkspaceReleaseAge(workspace) {
     items.push(line);
   }
   const exact =
-    /^ {2}-\s+(?:node-forge@1\.4\.2|"node-forge@1\.4\.2"|'node-forge@1\.4\.2')\s*(?:#.*)?$/;
+    /^ {2}-\s+(?:cross-spawn@7\.1\.0|"cross-spawn@7\.1\.0"|'cross-spawn@7\.1\.0')\s*(?:#.*)?$/;
   const exceptionConfigured =
     headers.length === 1 &&
     /^minimumReleaseAgeExclude:\s*(?:#.*)?$/.test(lines[index]) &&
@@ -35,7 +35,7 @@ export function checkWorkspaceReleaseAge(workspace) {
     exact.test(items[0]);
   if (!exceptionConfigured) {
     violations.push(
-      "pnpm-workspace.yaml 里有 minimumReleaseAgeExclude：只允许本次精确 node-forge@1.4.2 安全修复例外",
+      "pnpm-workspace.yaml 里有 minimumReleaseAgeExclude：只允许本次精确 cross-spawn@7.1.0 安全修复例外",
     );
   }
   return { violations, exceptionConfigured };
@@ -52,7 +52,10 @@ export function checkVersionReleaseAge({ key, published, nowMs, exceptionConfigu
     return { error: `${key}：registry 发布时间或核对时间无效`, ageMs: NaN, exempt: false };
   }
   const ageMs = nowMs - publishedMs;
-  if (key === FORGE_SECURITY_RELEASE.key && published !== FORGE_SECURITY_RELEASE.publishedAt) {
+  if (
+    key === CROSS_SPAWN_SECURITY_RELEASE.key &&
+    published !== CROSS_SPAWN_SECURITY_RELEASE.publishedAt
+  ) {
     return { error: `${key}：registry 发布时间与本次已核记录不一致`, ageMs, exempt: false };
   }
   if (ageMs >= MINIMUM_RELEASE_AGE_MINUTES * 60_000) {
@@ -60,9 +63,9 @@ export function checkVersionReleaseAge({ key, published, nowMs, exceptionConfigu
   }
   if (
     exceptionConfigured &&
-    key === FORGE_SECURITY_RELEASE.key &&
+    key === CROSS_SPAWN_SECURITY_RELEASE.key &&
     ageMs >= 0 &&
-    nowMs < Date.parse(FORGE_SECURITY_RELEASE.expiresAt)
+    nowMs < Date.parse(CROSS_SPAWN_SECURITY_RELEASE.expiresAt)
   ) {
     return { error: null, ageMs, exempt: true };
   }

@@ -45,7 +45,7 @@ afterEach(() => {
 });
 
 const WORKSPACE = 'packages:\n  - "packages/*"\n\nminimumReleaseAge: 10080\n';
-const FORGE_WORKSPACE = `${WORKSPACE}minimumReleaseAgeExclude:\n  - "node-forge@1.4.2"\n`;
+const CROSS_SPAWN_WORKSPACE = `${WORKSPACE}minimumReleaseAgeExclude:\n  - "cross-spawn@7.1.0"\n`;
 const MANIFEST = '{\n  "name": "fixture",\n  "packageManager": "pnpm@10.0.1"\n}\n';
 
 // 直接调用无 I/O 的 policy，时钟固定；不给生产命令增加可伪造核对时间的参数。
@@ -71,14 +71,14 @@ interface ReleaseResult {
   exempt: boolean;
 }
 
-const FORGE_PUBLISHED = "2026-10-27T14:09:15.471Z";
-const FORGE_EXPIRES = "2026-11-03T14:09:15.471Z";
-const BEFORE_EXPIRY = Date.parse(FORGE_EXPIRES) - 1;
+const CROSS_SPAWN_PUBLISHED = "2026-11-28T18:48:48.179Z";
+const CROSS_SPAWN_EXPIRES = "2026-12-05T18:48:48.179Z";
+const BEFORE_EXPIRY = Date.parse(CROSS_SPAWN_EXPIRES) - 1;
 
 function releasePolicy(overrides: Record<string, unknown> = {}): ReleaseResult {
   return policy<ReleaseResult>("checkVersionReleaseAge", {
-    key: "node-forge@1.4.2",
-    published: FORGE_PUBLISHED,
+    key: "cross-spawn@7.1.0",
+    published: CROSS_SPAWN_PUBLISHED,
     nowMs: BEFORE_EXPIRY,
     exceptionConfigured: true,
     ...overrides,
@@ -201,14 +201,14 @@ describe("pnpm-workspace.yaml 的设置", () => {
   });
 });
 
-describe("仅 node-forge@1.4.2 的单次限时安全修复例外", () => {
+describe("仅 cross-spawn@7.1.0 的单次限时安全修复例外", () => {
   it("到期前一毫秒生效；没有精确配置仍按7天拒绝", () => {
     expect(releasePolicy()).toMatchObject({ error: null, exempt: true });
     expect(releasePolicy({ exceptionConfigured: false }).error).toContain("未满 7 天");
   });
 
   it.each([0, 1, DAY_MS])("期满后 %s 毫秒按普通规则通过，不延长例外", (elapsed) => {
-    const nowMs = Date.parse(FORGE_EXPIRES) + elapsed;
+    const nowMs = Date.parse(CROSS_SPAWN_EXPIRES) + elapsed;
     expect(releasePolicy({ nowMs })).toMatchObject({ error: null, exempt: false });
     expect(releasePolicy({ nowMs, exceptionConfigured: false })).toMatchObject({
       error: null,
@@ -216,10 +216,13 @@ describe("仅 node-forge@1.4.2 的单次限时安全修复例外", () => {
     });
   });
 
-  it.each(["node-forge@1.4.1", "node-forge@1.4.3", "other@1.4.2", "pnpm@10.34.5"])(
-    "%s 不被本次例外覆盖",
-    (key) => expect(releasePolicy({ key }).error).toContain("未满 7 天"),
-  );
+  it.each([
+    "node-forge@1.4.2",
+    "cross-spawn@7.0.6",
+    "cross-spawn@7.1.1",
+    "other@7.1.0",
+    "pnpm@10.34.5",
+  ])("%s 不被本次例外覆盖", (key) => expect(releasePolicy({ key }).error).toContain("未满 7 天"));
 
   it.each([
     "invalid",
@@ -234,18 +237,18 @@ describe("仅 node-forge@1.4.2 的单次限时安全修复例外", () => {
   });
 
   it("未到官方发布时间不生效", () => {
-    const nowMs = Date.parse(FORGE_PUBLISHED) - 1;
+    const nowMs = Date.parse(CROSS_SPAWN_PUBLISHED) - 1;
     expect(releasePolicy({ nowMs }).error).toContain("未满 7 天");
   });
 
   it.each([
-    "node-forge",
-    "node-forge@^1.4.2",
-    "node-forge@1.4.*",
-    "node-forge@1.4.1",
-    "other@1.4.2",
-    "node-forge@1.4.2 || 1.4.3",
-    '"node-forge@1.4.2"\n  - other@1.4.2',
+    "cross-spawn",
+    "cross-spawn@^7.1.0",
+    "cross-spawn@7.1.*",
+    "cross-spawn@7.0.6",
+    "other@7.1.0",
+    "cross-spawn@7.1.0 || 7.1.1",
+    '"cross-spawn@7.1.0"\n  - other@7.1.0',
   ])("不接受 selector %s", (selector) => {
     const workspace = `${WORKSPACE}minimumReleaseAgeExclude:\n  - ${selector}\n`;
     const result = policy<{ violations: string[]; exceptionConfigured: boolean }>(
@@ -257,9 +260,9 @@ describe("仅 node-forge@1.4.2 的单次限时安全修复例外", () => {
   });
 
   it.each([
-    `${FORGE_WORKSPACE}minimumReleaseAgeExclude:\n  - "node-forge@1.4.2"\n`,
-    `${FORGE_WORKSPACE}minimumReleaseAge: 0\n`,
-    `${WORKSPACE}minimumReleaseAgeExclude: ["node-forge@1.4.2"]\n`,
+    `${CROSS_SPAWN_WORKSPACE}minimumReleaseAgeExclude:\n  - "cross-spawn@7.1.0"\n`,
+    `${CROSS_SPAWN_WORKSPACE}minimumReleaseAge: 0\n`,
+    `${WORKSPACE}minimumReleaseAgeExclude: ["cross-spawn@7.1.0"]\n`,
     `${WORKSPACE}minimumReleaseAgeExclude: *shared\n`,
   ])("重复键/流式/别名配置拒绝", (workspace) => {
     const result = policy<{ violations: string[] }>("checkWorkspaceReleaseAge", workspace);
@@ -268,20 +271,24 @@ describe("仅 node-forge@1.4.2 的单次限时安全修复例外", () => {
 
   it("真实checker仍核registry日期；配置例外不能掩盖篡改发布时间", async () => {
     published.set("pnpm", { "10.0.1": daysAgo(30) });
-    published.set("node-forge", { "1.4.2": "2026-10-26T14:09:15.471Z" });
-    const result = await check(project({ keys: ["node-forge@1.4.2"], workspace: FORGE_WORKSPACE }));
+    published.set("cross-spawn", { "7.1.0": "2026-10-26T14:09:15.471Z" });
+    const result = await check(
+      project({ keys: ["cross-spawn@7.1.0"], workspace: CROSS_SPAWN_WORKSPACE }),
+    );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("registry 发布时间与本次已核记录不一致");
   });
 
   it("真实checker使用固定官方日期；日志如实区分例外和自然成熟", async () => {
     published.set("pnpm", { "10.0.1": daysAgo(30) });
-    published.set("node-forge", { "1.4.2": FORGE_PUBLISHED });
-    const result = await check(project({ keys: ["node-forge@1.4.2"], workspace: FORGE_WORKSPACE }));
+    published.set("cross-spawn", { "7.1.0": CROSS_SPAWN_PUBLISHED });
+    const result = await check(
+      project({ keys: ["cross-spawn@7.1.0"], workspace: CROSS_SPAWN_WORKSPACE }),
+    );
     expect(result.status).toBe(0);
-    if (Date.now() < Date.parse(FORGE_EXPIRES)) {
+    if (Date.now() < Date.parse(CROSS_SPAWN_EXPIRES)) {
       expect(result.stdout).toContain("1 个使用限时安全修复例外");
-      expect(result.stdout).toContain(FORGE_EXPIRES);
+      expect(result.stdout).toContain(CROSS_SPAWN_EXPIRES);
     } else {
       expect(result.stdout).toContain("2 个版本都已发布满 7 天");
       expect(result.stdout).toContain("按普通规则核对");
