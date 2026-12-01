@@ -64,6 +64,7 @@ export function AdCreateForm({ close, done }: { close(): void; done(id: string):
   return (
     <Sheet
       visible
+      className="ad-create-sheet"
       title="制作广告需求"
       onClose={() => {
         if (!r.busy) close();
