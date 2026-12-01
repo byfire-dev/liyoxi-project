@@ -6,7 +6,7 @@
 //   --since <引用>  只查相对该引用新增的版本（引用上没有锁文件时等于全查）
 //   --registry      查发布时间用的 registry；不给时依次取环境变量 npm_config_registry、
 //                   `pnpm config get registry`、https://registry.npmjs.org/
-// 另查 pnpm-workspace.yaml：须有 minimumReleaseAge: 10080；只有 node-forge@1.4.2 的限时安全例外。
+// 另查 pnpm-workspace.yaml：须有 minimumReleaseAge: 10080；只有 cross-spawn@7.1.0 的限时安全例外。
 // 退出码：0 通过；1 有违规；2 用法或环境错误。
 // 本脚本不引依赖，在仓库根目录跑。只认 pnpm 锁文件 9.0 版；作用域 registry 不支持。
 
@@ -16,7 +16,7 @@ import { join } from "node:path";
 import {
   checkVersionReleaseAge,
   checkWorkspaceReleaseAge,
-  FORGE_SECURITY_RELEASE,
+  CROSS_SPAWN_SECURITY_RELEASE,
   MINIMUM_RELEASE_AGE_MINUTES,
 } from "./release-age-policy.mjs";
 
@@ -237,10 +237,15 @@ console.log(
   `发布时长检查通过：${scope} ${resultSummary}；minimumReleaseAge: ${REQUIRED_MINUTES} 在。`,
 );
 if (exempt.length) {
-  console.log(`${FORGE_SECURITY_RELEASE.key} 例外截止：${FORGE_SECURITY_RELEASE.expiresAt}`);
+  console.log(
+    `${CROSS_SPAWN_SECURITY_RELEASE.key} 例外截止：${CROSS_SPAWN_SECURITY_RELEASE.expiresAt}`,
+  );
 }
-if (workspacePolicy.exceptionConfigured && now >= Date.parse(FORGE_SECURITY_RELEASE.expiresAt)) {
-  console.log("node-forge@1.4.2 已自然满 7 天，按普通规则核对；请撤除其冗余的精确例外配置。");
+if (
+  workspacePolicy.exceptionConfigured &&
+  now >= Date.parse(CROSS_SPAWN_SECURITY_RELEASE.expiresAt)
+) {
+  console.log("cross-spawn@7.1.0 已自然满 7 天，按普通规则核对；请撤除其冗余的精确例外配置。");
 }
 console.log(`registry：${registry}；核对时间：${new Date(now).toISOString()}`);
 if (checked.length > 0) {
