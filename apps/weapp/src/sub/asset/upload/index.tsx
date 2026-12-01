@@ -239,7 +239,7 @@ function UploadContent({
       platform.dispose();
     };
   }, [platform, initialLoad, life]);
-  useDidHide(() => platform.reset());
+  useDidHide(() => platform.hide());
   const choose = async (reselect?: { task: AssetUploadTask; index: number }) => {
     if (!current() || busy.current) return;
     busy.current = true;
