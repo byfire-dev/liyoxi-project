@@ -4,13 +4,13 @@ import { account } from "@/lib/account-runtime";
 import { createDeliveryGuard, deliveryScope, deliveryScopeKey } from "@/stores/delivery";
 import { newIdempotencyKey, withSubscribe } from "@/lib/runtime";
 import type { SubscribePoint } from "@liyoxi/contract/notify";
-import { adError } from "./model";
+import { adError, isAdAgreementUnavailable } from "./model";
 
 export const adOwner = () => Boolean(deliveryScope().token && deliveryScope().role === "owner");
 export function useAdResource<T>(load: () => Promise<T>) {
   const [data, setData] = useState<T | null>(null),
     [loading, setLoading] = useState(true),
-    [error, setError] = useState<string | null>(null),
+    [failure, setFailure] = useState<unknown>(null),
     [busy, setBusy] = useState(false),
     [tick, setTick] = useState(0);
   const [life] = useState(() => createDeliveryGuard(deliveryScopeKey, newIdempotencyKey));
@@ -33,7 +33,7 @@ export function useAdResource<T>(load: () => Promise<T>) {
       .then(async () => {
         if (!current()) return;
         setLoading(true);
-        setError(null);
+        setFailure(null);
         setData(null);
         await account.start();
         if (!current()) return;
@@ -42,7 +42,7 @@ export function useAdResource<T>(load: () => Promise<T>) {
         if (current()) setData(value);
       })
       .catch((cause) => {
-        if (current()) setError(adError(cause));
+        if (current()) setFailure(cause);
       })
       .finally(() => {
         if (current()) {
@@ -61,12 +61,12 @@ export function useAdResource<T>(load: () => Promise<T>) {
     const current = life.begin();
     if (!current || !adOwner()) return;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     const handler = async () => {
       try {
         if (current() && adOwner()) await action(() => current() && adOwner());
       } catch (cause) {
-        if (current()) setError(adError(cause));
+        if (current()) setFailure(cause);
       } finally {
         if (life.finish(current)) setBusy(false);
       }
@@ -77,7 +77,8 @@ export function useAdResource<T>(load: () => Promise<T>) {
   return {
     data,
     loading,
-    error,
+    error: failure === null ? null : adError(failure),
+    agreementUnavailable: isAdAgreementUnavailable(failure),
     busy,
     refresh,
     run,

@@ -114,17 +114,20 @@ export function offlineAdRequest(scene: string): RequestLayer["request"] {
     __LYX_AD_CONTROL__?: {
       nextVersion(): void;
       failNext(): void;
+      setAgreement(versionId: string | null): void;
       creation(): { createdCount: number; holdCount: number; availablePoints: number };
     };
   };
   global.__LYX_AD_CALLS__ = calls;
   let fail = scene === "ad-error",
+    failQuote = scene === "ad-quote-error",
     failWrite = false,
     lostCreateReply = scene === "ad-create",
     failCreatedRead = scene === "ad-create",
     availablePoints = scene === "ad-create" ? 100 : adQuote.availablePoints,
     createdCount = 0,
     holdCount = 0;
+  let agreementVersionId: string | null = scene === "ad-agreement-unavailable" ? null : AD_ID;
   const creations = new Map<string, { fingerprint: string; ad: Ad }>();
   if (scene === "ad-change-paid") {
     ad.freeRevisionsRemaining = 0;
@@ -155,6 +158,9 @@ export function offlineAdRequest(scene: string): RequestLayer["request"] {
     },
     failNext() {
       failWrite = true;
+    },
+    setAgreement(versionId) {
+      agreementVersionId = versionId;
     },
     creation: () => ({ createdCount, holdCount, availablePoints }),
   };
@@ -196,11 +202,23 @@ export function offlineAdRequest(scene: string): RequestLayer["request"] {
         hasMore: scene === "ad-list" && !isNext,
       } satisfies Data<"m.ad.list">;
     } else if (path === "/m/ads/quote") {
+      if (failQuote) {
+        failQuote = false;
+        throw new Error("网络暂时中断，请重试");
+      }
+      if (agreementVersionId === null)
+        throw new ApiError({
+          error: "AGREEMENT_VERSION_STALE",
+          message: "协议已更新",
+          status: 409,
+          requestId: "offline-ad",
+          details: { agreementKey: "ad_service", currentAgreementVersionId: null },
+        });
       const body = options?.data as { durationSec?: number };
       value = {
         ...adQuote,
         availablePoints,
-        agreement: { ...adQuote.agreement, needsCheck: createdCount === 0 },
+        agreement: { ...adQuote.agreement, agreementVersionId, needsCheck: createdCount === 0 },
         ...(body.durationSec
           ? { chargePoints: 100, availableAfterPoints: availablePoints - 100 }
           : {}),
