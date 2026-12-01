@@ -172,7 +172,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 40
-    mem_limit: 320m
+    # API 常驻运行时、单并发正文转换线程及健康检查共用此 cgroup。
+    # 预发 320MiB 在上传 8 页协议时触发 OOM；容量依据见 ADR-041 第 4.2 节。
+    mem_limit: 512m
     stop_grace_period: 60s
     restart: "no"
     logging: *logging
