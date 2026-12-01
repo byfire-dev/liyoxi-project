@@ -18,6 +18,8 @@ const native = vi.hoisted(() => ({
   audioStop: vi.fn(),
   destroy: vi.fn(),
   audioError: vi.fn(),
+  audioEnded: vi.fn(),
+  audioOption: vi.fn(async () => ({})),
 }));
 vi.mock("@/lib/runtime", () => ({ withPrivacy: native.privacy }));
 vi.mock("@/lib/upload/taro", () => ({ prepareTaroFile: native.prepare }));
@@ -27,6 +29,7 @@ vi.mock("@tarojs/taro", () => ({
     getImageInfo: native.getImageInfo,
     chooseMessageFile: native.chooseMessageFile,
     authorize: native.authorize,
+    setInnerAudioOption: native.audioOption,
     getRecorderManager: () => ({
       start: native.start,
       stop: native.stop,
@@ -39,6 +42,7 @@ vi.mock("@tarojs/taro", () => ({
       stop: native.audioStop,
       destroy: native.destroy,
       onError: native.audioError,
+      onEnded: native.audioEnded,
     }),
   },
 }));
@@ -107,6 +111,52 @@ describe("文件选择与录音的代次边界", () => {
     expect(await first).toEqual([]);
     expect(h.deps.choose).toHaveBeenCalledTimes(1);
     expect(h.deps.prepare).not.toHaveBeenCalled();
+  });
+  it.each(["image", "video", "audio", "document"] as const)(
+    "%s原生选择器引起页面隐藏，返回后仍交回已选文件",
+    async (type) => {
+      const h = harness(),
+        pick = deferred<SelectedFile[]>();
+      vi.mocked(h.deps.choose).mockReturnValue(pick.promise);
+      const work = h.platform.choose(type, 1);
+      h.platform.hide();
+      pick.resolve([file()]);
+      expect(await work).toEqual([file()]);
+      expect(h.deps.prepare).toHaveBeenCalledTimes(1);
+    },
+  );
+  it.each(["scope", "reset", "dispose"] as const)(
+    "原生选择器隐藏后%s变化，仍丢弃旧文件",
+    async (change) => {
+      const h = harness(),
+        pick = deferred<SelectedFile[]>();
+      vi.mocked(h.deps.choose).mockReturnValue(pick.promise);
+      const work = h.platform.choose("image", 1);
+      h.platform.hide();
+      if (change === "scope") h.change();
+      else h.platform[change]();
+      pick.resolve([file()]);
+      expect(await work).toEqual([]);
+      expect(h.deps.prepare).not.toHaveBeenCalled();
+    },
+  );
+  it("页面隐藏停止录音和试听，但保留正在重选的原始文件", async () => {
+    const h = harness(),
+      pick = deferred<SelectedFile[]>();
+    const recording = h.platform.record();
+    await Promise.resolve();
+    h.platform.listen(file("preview.mp3"));
+    vi.mocked(h.deps.choose).mockReturnValue(pick.promise);
+    const selecting = h.platform.choose("audio", 1, true);
+    h.platform.hide();
+    h.done.resolve({ ...file("late.mp3"), durationMs: 1000 });
+    pick.resolve([file("original.mp3")]);
+    expect(await recording).toBeNull();
+    expect(await selecting).toEqual([file("original.mp3")]);
+    expect(h.stopRecording).toHaveBeenCalledTimes(1);
+    expect(h.stopPlayer).toHaveBeenCalledTimes(1);
+    expect(h.deps.prepare).not.toHaveBeenCalled();
+    expect(h.platform.snapshot()).toMatchObject({ recording: false, listening: false });
   });
   it.each(["scope", "reset", "dispose"])(
     "prepare等待期间%s变化，丢弃结果且不准备下一文件",
@@ -248,6 +298,36 @@ describe("文件选择与录音的代次边界", () => {
     onError();
     expect(h.platform.snapshot()).toEqual(fresh);
   });
+  it("自然播放结束恢复试听；旧播放器迟到的结束或错误不停止新播放器", () => {
+    const h = harness();
+    const callbacks: { error(): void; ended(): void }[] = [];
+    vi.mocked(h.deps.play).mockImplementation((_file, error, ended) => {
+      callbacks.push({ error, ended });
+      return { stop: h.stopPlayer };
+    });
+    h.platform.listen(file("preview.mp3"));
+    callbacks[0]!.ended();
+    expect(h.platform.snapshot().listening).toBe(false);
+    expect(h.stopPlayer).toHaveBeenCalledTimes(1);
+    h.platform.listen(file("preview.mp3"));
+    callbacks[0]!.error();
+    callbacks[0]!.ended();
+    expect(h.platform.snapshot()).toMatchObject({ listening: true, message: null });
+    expect(h.stopPlayer).toHaveBeenCalledTimes(1);
+    callbacks[1]!.ended();
+    expect(h.platform.snapshot().listening).toBe(false);
+    expect(h.stopPlayer).toHaveBeenCalledTimes(2);
+  });
+  it("同步播放失败也清除试听状态并释放返回的播放器", () => {
+    const h = harness();
+    vi.mocked(h.deps.play).mockImplementation((_file, error) => {
+      error();
+      return { stop: h.stopPlayer };
+    });
+    h.platform.listen(file("preview.mp3"));
+    expect(h.platform.snapshot()).toMatchObject({ listening: false, message: expect.any(String) });
+    expect(h.stopPlayer).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("原生适配器真实参数与进程内录音持有者", () => {
@@ -342,4 +422,85 @@ describe("原生适配器真实参数与进程内录音持有者", () => {
     expect(native.stop).toHaveBeenCalled();
     second.dispose();
   });
+  it("微信显式试听先设置媒体播放，再开始；自然结束释放音频且再次可播放", async () => {
+    vi.stubEnv("TARO_ENV", "weapp");
+    const option = deferred<Record<string, never>>();
+    native.audioOption.mockReturnValueOnce(option.promise);
+    const p = createNativeAssetUploadPlatform(() => true);
+    const played = native.play.mock.calls.length,
+      destroyed = native.destroy.mock.calls.length;
+    p.listen(file("recording.mp3"));
+    expect(native.audioOption).toHaveBeenLastCalledWith({ obeyMuteSwitch: false });
+    expect(native.play).toHaveBeenCalledTimes(played);
+    option.resolve({});
+    await Promise.resolve();
+    expect(native.play).toHaveBeenCalledTimes(played + 1);
+    native.audioEnded.mock.lastCall![0]();
+    expect(p.snapshot().listening).toBe(false);
+    expect(native.destroy).toHaveBeenCalledTimes(destroyed + 1);
+    p.listen(file("recording.mp3"));
+    await Promise.resolve();
+    expect(native.play).toHaveBeenCalledTimes(played + 2);
+    p.dispose();
+  });
+  it("播放配置等待期间隐藏页面，不会迟到播声或重写状态", async () => {
+    vi.stubEnv("TARO_ENV", "weapp");
+    const option = deferred<Record<string, never>>();
+    native.audioOption.mockReturnValueOnce(option.promise);
+    const p = createNativeAssetUploadPlatform(() => true);
+    const played = native.play.mock.calls.length,
+      destroyed = native.destroy.mock.calls.length;
+    p.listen(file("recording.mp3"));
+    const error = native.audioError.mock.lastCall![0],
+      ended = native.audioEnded.mock.lastCall![0];
+    p.hide();
+    const state = p.snapshot();
+    option.resolve({});
+    await Promise.resolve();
+    error();
+    ended();
+    expect(native.play).toHaveBeenCalledTimes(played);
+    expect(native.destroy).toHaveBeenCalledTimes(destroyed + 1);
+    expect(p.snapshot()).toEqual(state);
+    p.dispose();
+  });
+  it("播放配置失败时显示错误并释放音频，不假报正在试听", async () => {
+    vi.stubEnv("TARO_ENV", "weapp");
+    native.audioOption.mockRejectedValueOnce(new Error("audio option failed"));
+    const p = createNativeAssetUploadPlatform(() => true);
+    const played = native.play.mock.calls.length,
+      destroyed = native.destroy.mock.calls.length;
+    p.listen(file("recording.mp3"));
+    await Promise.resolve();
+    expect(native.play).toHaveBeenCalledTimes(played);
+    expect(native.destroy).toHaveBeenCalledTimes(destroyed + 1);
+    expect(p.snapshot()).toMatchObject({
+      listening: false,
+      message: expect.stringMatching(/试听/u),
+    });
+    p.dispose();
+  });
+  it.each(["resolve", "reject"] as const)(
+    "门店已失效但清理尚未运行，配置%s后也不能播放旧文件",
+    async (result) => {
+      vi.stubEnv("TARO_ENV", "weapp");
+      const option = deferred<Record<string, never>>();
+      native.audioOption.mockReturnValueOnce(option.promise);
+      let current = true;
+      const p = createNativeAssetUploadPlatform(() => current);
+      const played = native.play.mock.calls.length,
+        destroyed = native.destroy.mock.calls.length;
+      p.listen(file("old-store.mp3"));
+      const state = p.snapshot();
+      current = false;
+      if (result === "resolve") option.resolve({});
+      else option.reject(new Error("late failure"));
+      await Promise.resolve();
+      expect(native.play).toHaveBeenCalledTimes(played);
+      expect(native.destroy).toHaveBeenCalledTimes(destroyed + 1);
+      expect(p.snapshot()).toEqual(state);
+      p.dispose();
+      expect(native.destroy).toHaveBeenCalledTimes(destroyed + 1);
+    },
+  );
 });

@@ -13,10 +13,11 @@ export interface AssetPlatformDeps {
   prepare(file: SelectedFile): Promise<SelectedFile | null>;
   authorizeRecord(): Promise<void>;
   record(): RecordingTask;
-  play(file: SelectedFile, onError: () => void): { stop(): void };
+  play(file: SelectedFile, onError: () => void, onEnded: () => void): { stop(): void };
 }
 export function createAssetUploadPlatform(deps: AssetPlatformDeps) {
   let generation = 0,
+    selectionGeneration = 0,
     alive = true,
     selecting = false,
     recordStarting = false;
@@ -32,9 +33,17 @@ export function createAssetUploadPlatform(deps: AssetPlatformDeps) {
     }
   };
   const stopAudio = () => {
-    player?.stop();
+    const previous = player;
     player = null;
+    previous?.stop();
     publish({ listening: false });
+  };
+  const stopMedia = () => {
+    generation++;
+    recording?.stop();
+    recording = null;
+    stopAudio();
+    publish({ recording: false, message: null });
   };
   return {
     snapshot: () => state,
@@ -47,14 +56,15 @@ export function createAssetUploadPlatform(deps: AssetPlatformDeps) {
     async choose(type: UploadType, count: number, resume = false): Promise<SelectedFile[]> {
       if (selecting || !current() || type === "text") return [];
       selecting = true;
-      const own = generation;
+      const own = selectionGeneration;
+      const selectionCurrent = () => current() && own === selectionGeneration;
       try {
         const selected = await deps.choose(type, Math.min(9, Math.max(1, count)));
-        if (!current(own)) return [];
+        if (!selectionCurrent()) return [];
         const files: SelectedFile[] = [];
         for (const file of selected) {
           const prepared = resume ? file : await deps.prepare(file);
-          if (!current(own)) return [];
+          if (!selectionCurrent()) return [];
           if (prepared) files.push(prepared);
         }
         return files;
@@ -106,20 +116,32 @@ export function createAssetUploadPlatform(deps: AssetPlatformDeps) {
         return;
       }
       const own = generation;
-      player = deps.play(file, () => {
-        if (current(own)) {
+      const playback = { stop: () => {} };
+      player = playback;
+      const finish = (message: string | null) => {
+        if (current(own) && player === playback) {
           stopAudio();
-          publish({ message: "试听失败，请重新选择文件" });
+          publish({ message });
         }
-      });
-      publish({ listening: true });
+      };
+      try {
+        const handle = deps.play(
+          file,
+          () => finish("试听失败，请重试或重新选择文件"),
+          () => finish(null),
+        );
+        playback.stop = handle.stop;
+        if (player === playback) publish({ listening: true, message: null });
+        else handle.stop();
+      } catch {
+        finish("试听失败，请重试或重新选择文件");
+      }
     },
+    // 原生文件选择器也会隐藏页面；只停止媒体，不作废返回中的文件。
+    hide: stopMedia,
     reset() {
-      generation++;
-      recording?.stop();
-      recording = null;
-      stopAudio();
-      publish({ recording: false, message: null });
+      selectionGeneration++;
+      stopMedia();
     },
     dispose() {
       alive = false;
@@ -229,17 +251,44 @@ export function createNativeAssetUploadPlatform(current: () => boolean) {
       }
       return { done, stop: () => recorder.stop() };
     },
-    play: (file, onError) => {
+    play: (file, onError, onEnded) => {
       const audio = Taro.createInnerAudioContext();
-      audio.src = file.path;
-      audio.onError(onError);
-      audio.play();
-      return {
-        stop: () => {
+      let stopped = false;
+      const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        try {
           audio.stop();
+        } finally {
           audio.destroy();
-        },
+        }
       };
+      audio.src = file.path;
+      audio.onError(() => {
+        if (stopped) return;
+        if (current()) onError();
+        else stop();
+      });
+      audio.onEnded(() => {
+        if (stopped) return;
+        if (current()) onEnded();
+        else stop();
+      });
+      void (async () => {
+        try {
+          // 用户主动试听时使用媒体音量；iOS 静音开关不应让试听无声。
+          if (process.env.TARO_ENV === "weapp")
+            await Taro.setInnerAudioOption({ obeyMuteSwitch: false });
+          if (stopped) return;
+          if (current()) audio.play();
+          else stop();
+        } catch {
+          if (stopped) return;
+          if (current()) onError();
+          else stop();
+        }
+      })();
+      return { stop };
     },
   });
 }
