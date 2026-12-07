@@ -18,6 +18,19 @@ import { billingRequest } from "../wallet/runtime";
 import type { PurchaseApi } from "./api";
 import type { Payment } from "./model";
 
+// 单独的同步作用域保存上下文。生产压缩后的 generator 再经微信 Babel 编译时，
+// 块内同名变量可能覆盖捕获的 revision，令已完成上传的通知一直被判为过期。
+function receiptContextGuard(mounted: { current: boolean }, generation: { current: number }) {
+  const own = generation.current,
+    rev = useContextStore.getState().contextRev,
+    token = useSessionStore.getState().accessToken;
+  return () =>
+    mounted.current &&
+    own === generation.current &&
+    rev === useContextStore.getState().contextRev &&
+    token === useSessionStore.getState().accessToken;
+}
+
 export function ReceiptPicker({
   payment,
   api,
@@ -50,14 +63,8 @@ export function ReceiptPicker({
   async function choose() {
     if (running.current || selecting.current) return;
     selecting.current = true;
-    const own = ++generation.current,
-      rev = useContextStore.getState().contextRev,
-      token = useSessionStore.getState().accessToken;
-    const current = () =>
-      mounted.current &&
-      own === generation.current &&
-      rev === useContextStore.getState().contextRev &&
-      token === useSessionStore.getState().accessToken;
+    generation.current++;
+    const current = receiptContextGuard(mounted, generation);
     try {
       const result = await withPrivacy(async (): Promise<ReceiptFile> => {
         if (
@@ -141,14 +148,7 @@ export function ReceiptPicker({
       proofKey.current = newIdempotencyKey("transfer-proof");
       stateFile.current = fileId;
     }
-    const own = generation.current,
-      rev = useContextStore.getState().contextRev,
-      token = useSessionStore.getState().accessToken;
-    const current = () =>
-      mounted.current &&
-      own === generation.current &&
-      rev === useContextStore.getState().contextRev &&
-      token === useSessionStore.getState().accessToken;
+    const current = receiptContextGuard(mounted, generation);
     if (!current()) return;
     const key = proofKey.current!;
     running.current = true;
